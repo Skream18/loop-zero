@@ -1,0 +1,188 @@
+# PERIOD ZERO
+
+*"Every object that is created must one day be destroyed."*
+
+A first-person 3D time-loop game written in **C++17** with **raylib**, built around **object-oriented programming**.
+
+It is 11:00 AM and your Object-Oriented Programming lecture has just begun. At 11:10 the professor's marker slips from his hand, time freezes, and it is 11:00 again. Only you remember. Something in the room is holding on to this moment. Find it, or attend this lecture forever.
+
+Everything happens inside one classroom. Every model, texture and sound is generated in code, so there are no asset files at all.
+
+---
+
+## Running the game
+
+### Requirements
+- Windows 10/11 (also builds on Linux/macOS with any C++17 compiler)
+- **CMake 3.24+**
+- A C++17 compiler:
+  - Visual Studio 2022 or newer (or the Build Tools)
+  - *or* MinGW-w64 (MSYS2)
+- An internet connection **the first time only**: CMake downloads raylib 5.5 automatically.
+
+### Build
+From the project folder:
+
+```powershell
+cmake -B build
+cmake --build build --config Release
+```
+
+### Play
+```powershell
+.\build\Release\the_loop.exe      # Visual Studio
+.\build\the_loop.exe              # MinGW / Ninja
+```
+
+The game opens on the main menu. Pick a mode and press **Enter**.
+
+Progress (loops survived, journal, what you have learned) is saved next to the exe in `period_zero.sav`. Press **F9** in game to wipe it.
+
+---
+
+## Controls
+
+| Key | Action |
+|---|---|
+| **WASD** / Mouse | Move / look |
+| **Shift** | Run |
+| **E** | Talk to someone close by, or use what you look at |
+| **1 / 2 / 3 / 0** | Become **Abdur / Fahad / Sami** / yourself again |
+| **Z / X / C** | The current character's three abilities |
+| **5 / 6 / 7 / 8** | Lecture powers (once unlocked) |
+| **Left click / Q** | Throw / drop what you hold |
+| **R** | Wrestle a classmate (cartoon style) |
+| **Hold G** | Fall asleep (skip ahead and dream of an earlier loop) |
+| **Hold F** | Let time pass faster |
+| **J** / **N** | Open the journal / write a note to yourself |
+| **K** | Accuse someone (Detective and Impostor modes) |
+| **Tab** | Free the mouse cursor |
+| **Esc** | Pause menu (resume, main menu, quit) |
+
+In conversations, press **1–5** to choose an answer.
+
+---
+
+## The game
+
+### The loop
+The lecture runs from 11:00 to 11:10. One game minute is one real minute, and holding **F** speeds it up.
+
+At 11:10 the marker drops and the world freezes. A white flash follows, and everything resets: people, furniture and anything you broke. Your **journal** is the only thing that survives. It records what you learn, and those facts unlock new choices in later loops.
+
+### The characters
+| Character | Personality | Abilities when you switch into them |
+|---|---|---|
+| **Abdur Rehman** | Can't stay quiet; interrupts, jokes, turns round to chat | **Distract** the professor, start class **Chatter** (covers noise), **Shove** a bench |
+| **Fahad Ahmed** | Calm and composed; leaves for chai at 11:03 every loop | **Tea run** (brings back a spare marker), **Switch off** lights/fans/projector/AC, exact **Time check** |
+| **Sami Munir** | Always taking notes | **Take notes**, **Decode** tiny or hidden writing, **Ask a question** (skips the lecture ahead) |
+| **The Professor** | Teaching his last lecture | Not playable |
+
+Puzzles need several characters working together. For example:
+- Fahad switches the fans off so Sami can read the writing under a blade.
+- Abdur shoves a bench so Sami can read the scratch underneath.
+- Abdur's chatter covers the noise while someone smashes the clock at exactly 11:07.
+
+### Lecture powers
+Each OOP topic unlocks a power once you understand it (hear it again in a later loop):
+- **Encapsulation:** see inside locked things.
+- **Inheritance:** learn what someone is holding on to.
+- **Polymorphism:** make the clock, projector or fan behave differently.
+- **Constructor:** keep an object through the reset.
+
+### Do anything
+You can do all of the following, and the professor scolds you while your classmates react:
+- write on the whiteboard (it comes back faintly next loop)
+- throw paper planes
+- wrestle classmates (something drops from their pocket)
+- smash the clock
+- sleep through the lecture
+- flip the switchboard
+
+A **chaos meter** fills up as you go. When it's full, the room glitches and shows you a secret.
+
+### Game modes
+| Mode | What changes |
+|---|---|
+| **Story** | The full mystery, with gentle hints. Release everyone's hold on the moment in one loop, then ask the professor to call the destructor. |
+| **Horror** | Dim lights, a silent faceless professor, classmates who move only when you look away, and something that hunts you at 11:09. |
+| **Chaos Sandbox** | No timer, low gravity, giant markers, and a wrestling tournament. |
+| **Detective** | No hints, lying classmates, and a random culprit. Accuse with **K**. |
+| **Exam Rush** | Each loop is shorter. Answer OOP quiz questions to buy time. |
+| **Impostor** | One classmate is a copy with a small difference. Spot it before the reset. |
+
+---
+
+## How it works
+
+### Project layout
+```
+src/
+  main.cpp            window, audio device, menu -> game loop
+  core/               Game (main loop), Renderer, LightingSystem (GLSL shader),
+                      MeshLibrary, TextureBank (all textures drawn in code), Transform
+  world/              Classroom, Room, SeatRow / Seat, Fixtures (fan, clock, AC, screen...),
+                      Furniture, SceneObject base classes
+  actors/             NPC base, Professor, Students (Abdur, Fahad, Sami), Echo,
+                      HumanoidBody + BodyMeshes (procedural human bodies), Pose, Cast
+  loop/               LoopClock, LoopManager, LectureScript, Journal (save file)
+  dialogue/           Dialogue trees and Conversation
+  gameplay/           World (facade + event bus), Ability, CharacterSwitcher,
+                      Sandbox (props, clues, whiteboard), Puzzles, Powers,
+                      Reactions, GlitchDirector
+  modes/              GameMode + the six modes
+  audio/              Synth (sound generator) and AudioManager
+  ui/                 Hud, MainMenu
+```
+
+### Object-oriented design
+- **Inheritance and polymorphism.** `SceneObject` → `PlacedObject` → every piece of furniture and fixture. `NPC` → `Professor`, `AbdurRehman`, `FahadAhmed`, `SamiMunir`, `Echo`. Each class overrides `Update()`, `Draw()` and `Think()`, so the game updates and draws everything through one base pointer.
+- **Abstract classes and interfaces:**
+  - `Ability` (nine concrete abilities)
+  - `LecturePower` (four powers)
+  - `Puzzle`
+  - `GameMode` (six modes)
+  - `Interactable`, `Clue` and `Prop`
+  - `Playable`, an interface the students implement through multiple inheritance (`NPC` + `Playable`)
+- **Composition.** A `SeatRow` has `Seat`s. An `NPC` has a `HumanoidBody` and a `DialogueTree`. `Classroom`, `Cast` and `Sandbox` own their objects through `std::unique_ptr`.
+- **Encapsulation.** The `Journal` alone owns the save file. The `Renderer` alone issues draw calls. The `LightingSystem` alone talks to the shader.
+- **Design patterns:**
+  - **Observer:** `LoopListener` and `EventListener` (the event bus in `World`).
+  - **Strategy:** `GameMode`.
+  - **Facade:** `World`.
+  - **Template Method:** `Ability::TryUse`, where the cooldown check calls a virtual `Use`.
+  - **State:** NPC activities and the loop phases.
+  - **Factory functions:** `MakeMode`, `MakeBrassKey` and others.
+- **RAII.** Every GPU and audio resource (meshes, textures, sounds) is freed in a destructor, and there is no manual `new`/`delete`.
+
+### Rendering
+- A custom GLSL shader: warm multi-light Blinn-Phong, fake ambient occlusion in corners, haze, ACES tone mapping, a grey "frozen time" effect, and mood dimming for Horror mode.
+- The room is built from cubes, cylinders, quads and a rounded "slab" mesh, sized to match reference photos of a real classroom.
+- **Characters** are **lofted meshes**: a stack of ellipses joined into one smooth surface, giving a shaped head, a tapered torso, limbs, hands with fingers, and shoes. They hang on a joint skeleton (pelvis → spine → head and arms, pelvis → legs). Animation is forward kinematics. Each character fills in a `Pose` every frame, and the body blends smoothly towards it.
+
+### Sound
+`Synth` generates every sound from oscillators, noise and filters:
+- footsteps, glass, the door creak, switch clicks, crowd noise, chimes and the freeze boom
+- **mumble voices**: short vowel syllables in each character's own pitch and speed
+
+`AudioManager` positions the sounds in 3D (volume by distance, left/right pan) and streams a continuous room tone of fans, AC hum and, in Horror mode, a drone.
+
+---
+
+## Testing options
+
+Any of these skips the menu. They are useful for checking things quickly.
+
+```powershell
+.\build\Release\the_loop.exe --shot 3 --delay 3          # screenshot camera preset 3, then quit
+.\build\Release\the_loop.exe --at 9.9                     # start just before 11:10
+.\build\Release\the_loop.exe --mode 1                     # 0 Story 1 Horror 2 Sandbox 3 Detective 4 Exam Rush 5 Impostor
+.\build\Release\the_loop.exe --possess 2                  # start as Sami
+.\build\Release\the_loop.exe --power fp                   # fans + projector off
+.\build\Release\the_loop.exe --loop 6 --flags xray        # later loop, X-ray on
+```
+
+Other options:
+- `--talk` starts a conversation with whoever the preset camera is looking at.
+- `--chaos V` starts with the chaos meter at V.
+- `--flags a,!b` pre-learns facts (`a`) or sets flags for this loop (`!b`).
