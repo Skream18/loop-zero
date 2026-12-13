@@ -6,7 +6,7 @@
 
 namespace {
 
-Appearance ProfessorLook()
+Appearance ProfessorLook(bool faceless)
 {
     Appearance a;
     a.skin = {186, 140, 112, 255};
@@ -22,13 +22,15 @@ Appearance ProfessorLook()
     a.shoes = {32, 27, 25, 255};
     a.soles = {20, 20, 20, 255};
     a.height = 1.02f;
+    a.faceless = faceless;
+    if (faceless) a.glasses = false;
     return a;
 }
 
 } // namespace
 
-Professor::Professor(const TextureBank& textures)
-    : NPC("The Professor", "Object-Oriented Programming, 11:00", ProfessorLook(), {3.1f, 0, -4.15f}, 0.0f, textures, 404)
+Professor::Professor(const TextureBank& textures, bool faceless)
+    : NPC("The Professor", "Object-Oriented Programming, 11:00", ProfessorLook(faceless), {3.1f, 0, -4.15f}, 0.0f, textures, 404)
 {
     route_ = {
         {{3.1f, 0, -4.15f}, 0.0f, WriteOnBoard, 9.0f},     // at the whiteboard, back to the class
@@ -50,6 +52,9 @@ void Professor::BuildDialogue()
                             "leak. Every leak has a cause... and someone has to go and find it.", {}});
     const int marker = t.Add({"I have not dropped a marker in twenty-two years of teaching. ...He looks at the marker for a "
                               "long moment. ...Now sit down.", {}});
+    const int notReady = t.Add({"...He stops. Who told you that? ...It's my last lecture, that's all. Sit down. Please.", {}});
+    const int finale = t.Add({"He looks at the class: Abdur, quiet; Fahad, still here; Sami, notebook closed. He looks at the "
+                              "marker in his hand for a long time. ...Alright. Then let's finish it properly.", {}});
     const int destroy = t.Add({"The first sentence? Every object that is created must one day be destroyed. Why do you "
                                "ask? You look like you've heard it a hundred times.", {}});
 
@@ -59,6 +64,16 @@ void Professor::BuildDialogue()
         If([](const DialogueContext& c) { return c.Knows("reference"); },
            Learn(Go("Sir, what happens if nothing ever lets go of a reference?", leak, 1), "prof-leak",
                  "The professor: \"Every leak has a cause, and someone has to go and find it.\"")),
+        If([](const DialogueContext& c) {
+               return c.Knows("secret-the-professor") &&
+                      !(c.Flag("released-abdur") && c.Flag("released-fahad") && c.Flag("released-sami"));
+           },
+           Go("Sir... is this your last lecture?", notReady)),
+        If([](const DialogueContext& c) {
+               return c.Knows("secret-the-professor") && c.Flag("released-abdur") && c.Flag("released-fahad") &&
+                      c.Flag("released-sami");
+           },
+           Go("Sir, everyone has let go. It's okay to finish the sentence. Call the destructor.", finale, 3)),
         If([](const DialogueContext& c) { return c.loop >= 3; },
            Learn(Go("Sir... you're going to drop your marker at 11:10.", marker), "prof-marker",
                  "Warned the professor about the marker. He didn't believe me, but he stared at it for a long time.")),
@@ -66,6 +81,8 @@ void Professor::BuildDialogue()
     t.Edit(leak).choices = {End("Thank you, sir.", 1)};
     t.Edit(marker).choices = {End("...Yes, sir.")};
     t.Edit(destroy).choices = {End("Just checking.")};
+    t.Edit(notReady).choices = {End("...Yes, sir.")};
+    t.Edit(finale).choices = {Mark(End("Thank you, sir."), "destructor")};
 }
 
 void Professor::CollectColliders(std::vector<BoundingBox>& out) const

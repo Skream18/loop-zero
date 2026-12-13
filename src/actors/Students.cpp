@@ -7,7 +7,7 @@
 
 namespace {
 
-Appearance AbdurLook()
+Appearance AbdurLook(bool copy)
 {
     Appearance a;
     a.skin = {198, 152, 122, 255};
@@ -23,10 +23,11 @@ Appearance AbdurLook()
     a.shoes = {228, 222, 206, 255};
     a.soles = {242, 238, 228, 255};
     a.jerseyNumber = true;
+    if (copy) a.trim = {220, 70, 60, 255};          // the copy's jersey trim is red, not light blue
     return a;
 }
 
-Appearance FahadLook()
+Appearance FahadLook(bool copy)
 {
     Appearance a;
     a.skin = {190, 144, 114, 255};
@@ -45,10 +46,11 @@ Appearance FahadLook()
     a.watchLeft = true;
     a.watchColor = {112, 72, 42, 255};
     a.shoulderWidth = 1.03f;
+    if (copy) a.beltColor = {20, 20, 22, 255};    // the copy wears a black belt
     return a;
 }
 
-Appearance SamiLook()
+Appearance SamiLook(bool copy)
 {
     Appearance a;
     a.skin = {182, 136, 106, 255};
@@ -66,6 +68,7 @@ Appearance SamiLook()
     a.watchLeft = true;
     a.watchColor = {196, 198, 202, 255};
     a.shoulderWidth = 1.05f;
+    if (copy) a.capColor = {40, 52, 90, 255};      // the copy's cap is navy, not olive
     return a;
 }
 
@@ -75,8 +78,8 @@ ArmPose HandOnPad() { return {22.0f, 14.0f, 0.0f, 72.0f}; }
 } // namespace
 
 // ================================================================== Abdur
-AbdurRehman::AbdurRehman(Vector3 seat, const TextureBank& textures)
-    : NPC("Abdur Rehman", "Can't stay quiet for 10 seconds", AbdurLook(), seat, 0.0f, textures, 101)
+AbdurRehman::AbdurRehman(Vector3 seat, const TextureBank& textures, bool copy)
+    : NPC("Abdur Rehman", "Can't stay quiet for 10 seconds", AbdurLook(copy), seat, 0.0f, textures, 101)
 {
     pose_ = target_ = Pose::Seated();
     StartActivity(Listen, 3.0f);
@@ -100,6 +103,8 @@ void AbdurRehman::BuildDialogue()
                             "the joke. Get it? ...No? Tough crowd.", {}});
     const int scared = t.Add({"...Then what is it? Bro, you're scaring me. Fahad! FAHAD. He's being weird. ...Fahad "
                               "never answers me.", {}});
+    const int letGo = t.Add({"...He goes quiet. Then he laughs, softer than usual. Yeah. Yeah, okay. Let it end. I'll study. "
+                             "Probably. ...Thanks, bro.", {}});
     dejaVuNode_ = t.Add({"You again! Listen, I had the weirdest dream. Sir dropped his marker, everything went grey, and "
                          "then this huge white light. Then I woke up. In class. Which, okay, happens a lot.", {}});
 
@@ -110,8 +115,13 @@ void AbdurRehman::BuildDialogue()
               "Abdur plans to ask the professor the time at 11:08. He does it every loop."),
         If(loop2, Learn(Go("Weird question. Does today feel like it already happened?", deja, 1), "abdur-deja",
                         "Asked Abdur about deja vu. He says his phone has said 11-something 'forever'.")),
+        If([](const DialogueContext& c) { return c.Knows("secret-abdur-rehman") && c.trust >= 1 && !c.Flag("released-abdur"); },
+           Mark(Learn(Go("The exam's going to be fine, Abdur. You can let this lecture end.", letGo, 1), "released-abdur-ever",
+                      "I told Abdur he could let the lecture end. He let go of 11:08."),
+                "released-abdur")),
         End("Later."),
     };
+    t.Edit(letGo).choices = {End("Anytime.")};
     t.Edit(kicked).choices = {End("Fine."), Go("Seriously, what time is it?", time)};
     t.Edit(plan).choices = {End("Classic.", 1)};
     t.Edit(time).choices = {End("...Right.")};
@@ -213,8 +223,8 @@ void AbdurRehman::Think(float)
 }
 
 // ================================================================== Fahad
-FahadAhmed::FahadAhmed(Vector3 seat, const TextureBank& textures)
-    : NPC("Fahad Ahmed", "Composed. Probably thinking about tea", FahadLook(), seat, 0.0f, textures, 202), seat_(seat)
+FahadAhmed::FahadAhmed(Vector3 seat, const TextureBank& textures, bool copy)
+    : NPC("Fahad Ahmed", "Composed. Probably thinking about tea", FahadLook(copy), seat, 0.0f, textures, 202), seat_(seat)
 {
     pose_ = target_ = Pose::Seated();
     blendSpeed_ = 4.0f;    // calm, unhurried movements
@@ -237,6 +247,8 @@ void FahadAhmed::BuildDialogue()
     const int bring = t.Add({"If you're still here when I'm back.", {}});
     walkingNode_ = t.Add({"Not now. Chai waits for no one.", {}});
     afterTeaNode_ = t.Add({"Chai's good today. Same as yesterday. Same as... every day, actually.", {}});
+    const int stay = t.Add({"He looks at the door for a long moment. ...One day without chai. For you. He leans back and, "
+                            "for the first time, actually listens to the lecture.", {}});
     const int kettle = t.Add({"That he's been pouring from the same kettle since eleven. It never runs out. He laughed. "
                               "I didn't.", {}});
 
@@ -246,8 +258,13 @@ void FahadAhmed::BuildDialogue()
         If([](const DialogueContext& c) { return c.Knows("fahad-tea-time") && c.loop >= 2; },
            Learn(Go("You'll leave for chai at 11:03. Right after Abdur's joke.", knew, 2), "fahad-canteen",
                  "Fahad: the canteen uncle says it has been 11 o'clock all morning. It's not just this room.")),
+        If([](const DialogueContext& c) { return c.Knows("secret-fahad-ahmed") && !c.Flag("released-fahad"); },
+           Mark(Learn(Go("Skip the chai today, Fahad. Stay till the end of the lecture.", stay, 2), "released-fahad-ever",
+                      "Fahad skipped his chai and stayed. He let go of 11:03."),
+                "released-fahad")),
         End("Nothing."),
     };
+    t.Edit(stay).choices = {End("Thanks, Fahad.")};
     t.Edit(quiet).choices = {End("Fair enough.", 1)};
     t.Edit(tea).choices = {Go("Bring me one.", bring), End("Enjoy.")};
     t.Edit(knew).choices = {End("He wasn't joking.", 1)};
@@ -269,6 +286,11 @@ int FahadAhmed::DialogueStart(const DialogueContext&) const
     return 0;
 }
 
+void FahadAhmed::OnLoopFlag(const std::string& flag)
+{
+    if (flag == "released-fahad") skipTea_ = true;
+}
+
 void FahadAhmed::CompleteTeaRun()
 {
     tea_ = Tea::Back;
@@ -287,7 +309,7 @@ bool FahadAhmed::TeaRun(float dt)
 {
     const std::array<Vector3, 4> path{{{4.75f, 0, seat_.z}, {4.75f, 0, 3.4f}, {5.6f, 0, 3.4f}, {6.8f, 0, 3.4f}}};
 
-    if (tea_ == Tea::Waiting && minute_ >= LeaveAt) {
+    if (tea_ == Tea::Waiting && minute_ >= LeaveAt && !skipTea_) {
         tea_ = Tea::Leaving;
         pathIndex_ = 0;
     }
@@ -399,8 +421,8 @@ void FahadAhmed::DrawProps(Renderer& r) const
 }
 
 // =================================================================== Sami
-SamiMunir::SamiMunir(Vector3 seat, const TextureBank& textures)
-    : NPC("Sami Munir", "Writing down every word", SamiLook(), seat, 0.0f, textures, 303), seat_(seat)
+SamiMunir::SamiMunir(Vector3 seat, const TextureBank& textures, bool copy)
+    : NPC("Sami Munir", "Writing down every word", SamiLook(copy), seat, 0.0f, textures, 303), seat_(seat)
 {
     pose_ = target_ = Pose::Seated();
     rightItem_ = HeldItem::Pen;
@@ -422,6 +444,8 @@ void SamiMunir::BuildDialogue()
                              "is the important one. I'm underlining it.", {}});
     const int bet = t.Add({"References? He hasn't even put the slide up. ...He flips back through his pages, frowning. "
                            "Okay. If you're right, I'll show you my notes.", {}});
+    const int done = t.Add({"Sami writes one last line, underlines it twice... and closes the notebook. Complete. "
+                            "He looks lighter somehow.", {}});
     wonBetNode_ = t.Add({"You were right. References, exactly when you said. ...How? Here. Look at my notes. Tell me I'm "
                          "not losing it.", {}});
 
@@ -434,8 +458,15 @@ void SamiMunir::BuildDialogue()
         If([](const DialogueContext& c) { return c.loop >= 2 && c.minute < 5.4f; },
            Learn(Go("Sir is going to start talking about references at 11:05.", bet, 1), "sami-bet",
                  "Told Sami the lecture reaches references at 11:05. He'll show me his notes if I'm right.")),
+        If([](const DialogueContext& c) {
+               return c.Knows("secret-sami-munir") && c.Knows("secret-the-professor") && !c.Flag("released-sami");
+           },
+           Mark(Learn(Go("The answer for your notes: the professor holds the reference. You can close the notebook.", done, 2),
+                      "released-sami-ever", "I gave Sami the answer for his notes. He closed the notebook."),
+                "released-sami")),
         End("Never mind."),
     };
+    t.Edit(done).choices = {End("Good notes, Sami.")};
     t.Edit(later).choices = {End("Okay.")};
     t.Edit(notes).choices = {End("Maybe you've written it before.", 1)};
     t.Edit(topic).choices = {End("Thanks, Sami.")};
@@ -473,6 +504,7 @@ void SamiMunir::Think(float dt)
     p.browRaise = -0.5f;                                    // focused frown
     pageFlip_ = std::max(0.0f, pageFlip_ - dt);
 
+    if (closed_ && activity_ == Write) activity_ = LookUp;   // the notes are complete
     switch (activity_) {
     case Write:
         // Small fast pen strokes, moving along the line.
@@ -508,6 +540,11 @@ void SamiMunir::Think(float dt)
         p.spinePitch = -2.0f;
     }
     target_ = p;
+}
+
+void SamiMunir::OnLoopFlag(const std::string& flag)
+{
+    if (flag == "released-sami") closed_ = true;
 }
 
 void SamiMunir::DrawProps(Renderer& r) const

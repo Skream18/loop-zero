@@ -16,6 +16,15 @@ class Cast : public LoopListener {
 public:
     explicit Cast(const TextureBank& textures);
 
+    // Mode settings (applied when the cast is (re)built).
+    void SetHorror(bool horror) { horror_ = horror; }
+    void SetImpostor(int index) { impostor_ = index; }
+    int Impostor() const { return impostor_; }
+    void Rebuild() { Spawn(); }
+    class Echo& GetEcho() { return *echo_; }
+    // Horror: classmates freeze while you look at them and turn when you don't.
+    void UpdateHorror(float dt, Vector3 playerEye, Vector3 forward);
+
     void Update(float dt, Vector3 playerEye);
     void Draw(Renderer& r) const;
     void DrawTransparent(Renderer& r) const;
@@ -52,5 +61,8 @@ private:
     Professor* professor_ = nullptr;
     class FahadAhmed* fahad_ = nullptr;
     NPC* students_[3] = {nullptr, nullptr, nullptr};
+    class Echo* echo_ = nullptr;
+    bool horror_ = false;
+    int impostor_ = -1;
     Playable* playables_[3] = {nullptr, nullptr, nullptr};
 };

@@ -22,6 +22,11 @@ bool DialogueContext::Knows(const std::string& key) const
     return journal && journal->Knows(key);
 }
 
+bool DialogueContext::Flag(const std::string& flag) const
+{
+    return journal && journal->HasLoopFlag(flag);
+}
+
 Conversation::Conversation(NPC& npc, Journal& journal, int loop, float minute)
     : npc_(npc), journal_(journal), loop_(loop), minute_(minute)
 {
@@ -99,5 +104,9 @@ void Conversation::Choose(int index)
     const DialogueChoice& c = npc_.Dialogue().Node(node_).choices[static_cast<size_t>(visible_[static_cast<size_t>(index)])];
     npc_.AddTrust(c.trust);
     if (!c.remember.empty()) journal_.AddOnce(c.remember, loop_, TimeText(minute_), c.journal);
+    if (!c.loopFlag.empty()) {
+        journal_.SetLoopFlag(c.loopFlag);
+        npc_.OnLoopFlag(c.loopFlag);
+    }
     Enter(c.next);
 }

@@ -17,6 +17,9 @@ public:
     void StartAt(float minute) { clock_.Reset(minute); }
     void Skip(float minutes) { if (phase_ == Phase::Running) clock_.Skip(minutes); }
     void Extend(float minutes) { clock_.SetLoopLength(clock_.LoopLength() + minutes); }
+    void SetLoopLength(float minutes) { clock_.SetLoopLength(minutes); }
+    void ForceReset() { if (phase_ == Phase::Running) clock_.Skip(1000.0f), clock_.Advance(10.0f, 1.0f); }
+    void SetPaused(bool paused) { paused_ = paused; }   // Chaos Sandbox: time never runs out
 
     Phase GetPhase() const { return phase_; }
     bool WorldRuns() const { return phase_ == Phase::Running || phase_ == Phase::Dropping; }
@@ -36,6 +39,7 @@ private:
     Phase phase_ = Phase::Running;
     float phaseTime_ = 0.0f;
     bool resetDone_ = false;
+    bool paused_ = false;
     int loop_;
     std::vector<LoopListener*> listeners_;
 };

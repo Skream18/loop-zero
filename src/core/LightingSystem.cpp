@@ -47,6 +47,7 @@ uniform vec2  uvTile;
 uniform vec3  roomMin;
 uniform vec3  roomMax;
 uniform float freeze;
+uniform float mood;
 out vec4 finalColor;
 
 vec3 toLinear(vec3 c) { return pow(c, vec3(2.2)); }
@@ -98,6 +99,7 @@ void main() {
 
     // Slight warm grade, tone map, back to sRGB.
     col *= vec3(1.04, 1.0, 0.93);
+    col *= mood;
     col = aces(col * 1.1);
     float luma = dot(col, vec3(0.299, 0.587, 0.114));
     col = mix(col, vec3(luma) * vec3(0.86, 0.94, 1.08), freeze);
@@ -123,6 +125,8 @@ LightingSystem::LightingSystem()
     locRoomMin_    = GetShaderLocation(shader_, "roomMin");
     locRoomMax_    = GetShaderLocation(shader_, "roomMax");
     locFreeze_     = GetShaderLocation(shader_, "freeze");
+    locMood_       = GetShaderLocation(shader_, "mood");
+    SetMood(1.0f);
 
     SetSurface(0.0f, 1.0f, {1.0f, 1.0f});
 }
@@ -149,6 +153,11 @@ void LightingSystem::SetLights(const std::vector<PointLight>& lights)
 void LightingSystem::SetFreeze(float amount)
 {
     SetShaderValue(shader_, locFreeze_, &amount, SHADER_UNIFORM_FLOAT);
+}
+
+void LightingSystem::SetMood(float brightness)
+{
+    SetShaderValue(shader_, locMood_, &brightness, SHADER_UNIFORM_FLOAT);
 }
 
 void LightingSystem::SetViewPosition(Vector3 eye)

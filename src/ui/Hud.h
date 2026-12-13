@@ -14,6 +14,18 @@ struct AbilityView {
     float cooldown = 0.0f;   // 0 ready .. 1 just used
 };
 
+struct PowerView {
+    std::string key;
+    std::string name;
+    int usesLeft = 0;
+    bool unlocked = false;
+};
+
+struct XrayLabel {
+    Vector2 screen;
+    std::string text;
+};
+
 struct HudState {
     std::string clockText;
     int loop = 1;
@@ -38,6 +50,12 @@ struct HudState {
     float fade = 0.0f;                // black fade 0..1
     float sleep = 0.0f;               // holding G 0..1
     int puzzlesSolved = 0, puzzlesTotal = 0;
+    // Milestones 5-7
+    std::string mode;
+    std::string objective;
+    std::vector<PowerView> powers;
+    std::vector<XrayLabel> xray;
+    bool accuse = false;             // show "K accuse"
 };
 
 class Hud {
@@ -52,6 +70,10 @@ public:
     void DrawNoteInput(const std::string& text) const;
     void DrawSwitchMenu(const bool power[4]) const;
     void DrawDrawingHint() const;
+    void DrawEnding(const std::string& title, const std::string& text, float time, bool canContinue,
+                    const std::string& continueText) const;
+    void DrawQuiz(const std::string& question, const std::string answers[3]) const;
+    void DrawPause() const;
     void DrawDialogue(const std::string& speaker, const std::string& line, const std::vector<std::string>& choices,
                       int trust, bool revealing) const;
     void Toast(const std::string& text, float seconds = 3.5f);

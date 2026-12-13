@@ -56,6 +56,8 @@ public:
 
     void Step(float dt, World& world);                // physics while flying
     void Launch(Vector3 from, Vector3 velocity);
+    void SetScale(float s) { scale_ = s; }
+    void Kick(Vector3 velocity) { flying_ = true; held_ = false; vel_ = Vector3Add(vel_, velocity); }
     void SetHeld(bool held) { held_ = held; flying_ = false; }
     void PlaceInHand(Vector3 at, float yawDeg) { pos_ = at; yaw_ = yawDeg; }
 
@@ -79,6 +81,7 @@ protected:
     bool held_ = false;
     bool flying_ = false;
     bool gone_ = false;
+    float scale_ = 1.0f;
 };
 
 // ---------------------------------------------------------------- board canvas
@@ -125,6 +128,12 @@ public:
     void Give(std::unique_ptr<Prop> prop);          // add a new prop straight into your hand
     void Spawn(std::unique_ptr<Prop> prop);
     void AddDust(Vector3 at, float seconds);
+    void Whirl();                                   // everything loose flies up
+    void KeepHeld();                                // Constructor power
+    void SetPropScale(float scale) { propScale_ = scale; }
+    float PropScale() const { return propScale_; }
+    void SetGravityScale(float g) { gravityScale_ = g; }
+    float GravityScale() const { return gravityScale_; }
 
     BoardCanvas& Board() { return *board_; }
     const TextureBank& Textures() const { return textures_; }
@@ -142,6 +151,9 @@ private:
     struct Dust { Vector3 at; float time; };
     std::vector<Dust> dust_;
     float clock_ = 0.0f;
+    std::vector<std::unique_ptr<Prop>> kept_;      // survive the reset
+    float propScale_ = 1.0f;
+    float gravityScale_ = 1.0f;
 };
 
 // Factory functions for props other systems hand out.

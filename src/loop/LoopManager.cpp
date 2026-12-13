@@ -16,7 +16,7 @@ void LoopManager::Update(float dt, float timeSpeed)
     phaseTime_ += dt;
     switch (phase_) {
     case Phase::Running:
-        clock_.Advance(dt, timeSpeed);
+        if (!paused_) clock_.Advance(dt, timeSpeed);
         if (clock_.Finished()) {
             Enter(Phase::Dropping);
             for (LoopListener* l : listeners_) l->OnMarkerDropped(loop_);

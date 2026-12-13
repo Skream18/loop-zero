@@ -72,6 +72,12 @@ void NPC::Update(float dt)
             target_.arm[1] = {50.0f + std::sin(time_ * 5.0f) * 20.0f, 15.0f, 0.0f, 80.0f};
         }
     }
+    if (stare_ && !possessed_) {
+        LookAt(target_, playerEye_, 85.0f, 0.6f);
+        target_.mouthOpen = 0.0f;
+        target_.smile = 0.0f;
+        target_.browRaise = -1.0f;
+    }
     if (startle_ > 0.0f && !possessed_) {
         // Cartoon flailing.
         target_.arm[0] = {120.0f + std::sin(time_ * 20.0f) * 40.0f, 40.0f, 0.0f, 40.0f};

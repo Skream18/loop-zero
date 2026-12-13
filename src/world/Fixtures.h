@@ -77,9 +77,11 @@ public:
     void Draw(Renderer& r) const override;
     void CollectLights(std::vector<PointLight>& out) const override;
     void SetPowered(Power line, bool on) override { if (line == Power::Projector) powered_ = on; }
+    void SetMessage(const char* text) { message_ = text; }
 
 private:
     bool powered_ = true;
+    const char* message_ = nullptr;
 };
 
 class Whiteboard : public PlacedObject {

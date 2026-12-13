@@ -22,6 +22,7 @@ struct Appearance {
     bool moustache = false;
     bool stubble = false;
     bool glasses = false;
+    bool faceless = false;    // Horror mode
 
     // Clothes
     Top top = Top::Jersey;

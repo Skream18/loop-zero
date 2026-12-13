@@ -26,6 +26,8 @@ public:
 
     // Switchboard.
     void SetPower(Power line, bool on);
+    void ProjectorMessage(const char* text);
+    void SetGhostDesks(bool on);   // the glitch duplicates desks
     bool Powered(Power line) const { return power_[static_cast<int>(line)]; }
     bool FansStopped() const;
 
@@ -51,4 +53,6 @@ private:
     float glitch_ = 0.0f;
     class WallClock* clock_ = nullptr;
     class Room* room_ = nullptr;
+    class ProjectorScreen* projector_ = nullptr;
+    std::vector<class GhostRow*> ghosts_;
 };

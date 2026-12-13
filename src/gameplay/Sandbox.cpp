@@ -38,8 +38,9 @@ public:
     void Draw(Renderer& r) const override
     {
         if (gone_) return;
-        r.Draw(Shape::Cylinder, xf::Compose(pos_, {0.011f, 0.13f, 0.011f}, {90.0f + spin_, yaw_, 0}), {245, 245, 245, 255});
-        r.Draw(Shape::Sphere, xf::Compose(pos_, {0.013f, 0.013f, 0.013f}), {30, 60, 170, 255});
+        const float s = scale_;
+        r.Draw(Shape::Cylinder, xf::Compose(pos_, {0.011f * s, 0.13f * s, 0.011f * s}, {90.0f + spin_, yaw_, 0}), {245, 245, 245, 255});
+        r.Draw(Shape::Sphere, xf::Compose(pos_, {0.013f * s, 0.013f * s, 0.013f * s}), {30, 60, 170, 255});
     }
 };
 
@@ -52,7 +53,7 @@ public:
         const Color paper{246, 246, 240, 255};
         // Two thin wings in a shallow V, pointing along the flight direction.
         for (float s : {-1.0f, 1.0f})
-            r.Draw(Shape::Cube, xf::Compose(pos_, {0.07f, 0.004f, 0.2f}, {spin_ * 0.1f, yaw_, s * 18.0f}), paper);
+            r.Draw(Shape::Cube, xf::Compose(pos_, {0.07f * scale_, 0.004f * scale_, 0.2f * scale_}, {spin_ * 0.1f, yaw_, s * 18.0f}), paper);
     }
 
 protected:
@@ -104,6 +105,44 @@ private:
 };
 
 // ---------------------------------------------------------------- interactables
+// The professor's lectern drawer. The brass key from the clock opens it.
+class LecternDrawer : public Interactable {
+public:
+    Vector3 Anchor() const override { return {-2.1f, 0.75f, room::MinZ + 0.55f}; }
+    std::string Prompt(const World& w) const override
+    {
+        if (open_) return "Read the attendance register again";
+        const Prop* held = w.sandbox.Held();
+        if (held && held->Name() == "tiny brass key") return "Unlock the lectern drawer with the brass key";
+        return "A small locked drawer in the lectern";
+    }
+    void Interact(World& w) override
+    {
+        const Prop* held = w.sandbox.Held();
+        if (!open_ && !(held && held->Name() == "tiny brass key")) {
+            w.Toast("Locked. A tiny keyhole... something small and brass would fit.");
+            return;
+        }
+        open_ = true;
+        const std::string text = "Inside the drawer: an attendance register. \"OOP, 11:00\" is marked present 4,812 times. "
+                                 "A note in the professor's handwriting: \"My last lecture before I retire. If I finish the "
+                                 "sentence, it's over. I am not ready.\"";
+        w.Toast(text);
+        w.Learn("secret-the-professor", "From the lectern drawer: " + text);
+    }
+    void Draw(Renderer& r) const override
+    {
+        const Vector3 a = Anchor();
+        r.Draw(Shape::Cube, xf::Compose({a.x, a.y, a.z - 0.255f - (open_ ? 0.18f : 0.0f)}, {0.42f, 0.12f, 0.03f}),
+               {100, 62, 40, 255});
+        r.Draw(Shape::Sphere, xf::Compose({a.x, a.y, a.z - 0.275f - (open_ ? 0.18f : 0.0f)}, {0.012f, 0.012f, 0.012f}),
+               {200, 170, 80, 255});
+    }
+
+private:
+    bool open_ = false;
+};
+
 class PaperStack : public Interactable {
 public:
     Vector3 Anchor() const override { return {-2.1f, 1.08f, room::MinZ + 0.55f}; }
@@ -242,7 +281,7 @@ void Prop::Launch(Vector3 from, Vector3 velocity)
 void Prop::Step(float dt, World& w)
 {
     if (held_ || !flying_ || gone_) return;
-    vel_.y -= Gravity() * dt;
+    vel_.y -= Gravity() * w.sandbox.GravityScale() * dt;
     vel_ = Vector3Scale(vel_, 1.0f - std::min(0.9f, Drag() * dt));
     pos_ = Vector3Add(pos_, Vector3Scale(vel_, dt));
     spin_ += 400.0f * dt;
@@ -388,6 +427,14 @@ void Sandbox::Build()
     held_ = nullptr;
     dust_.clear();
     fixed_.push_back(std::make_unique<PaperStack>());
+    fixed_.push_back(std::make_unique<LecternDrawer>());
+    // Whatever the Constructor power kept comes back with you.
+    for (auto& k : kept_) {
+        k->SetHeld(false);
+        props_.push_back(std::move(k));
+    }
+    kept_.clear();
+    if (!props_.empty()) Hold(props_.back().get());
     fixed_.push_back(std::make_unique<BoardSpot>());
     fixed_.push_back(std::make_unique<ClockSpot>());
     fixed_.push_back(std::make_unique<SwitchboardPanel>());
@@ -413,12 +460,14 @@ void Sandbox::Hold(Prop* prop)
 void Sandbox::Give(std::unique_ptr<Prop> prop)
 {
     if (held_) held_->SetHeld(false);
+    prop->SetScale(propScale_);
     props_.push_back(std::move(prop));
     Hold(props_.back().get());
 }
 
 void Sandbox::Spawn(std::unique_ptr<Prop> prop)
 {
+    prop->SetScale(propScale_);
     props_.push_back(std::move(prop));
 }
 
@@ -439,6 +488,27 @@ void Sandbox::Throw(World& world)
     world.Emit({EventType::Throw, "prop", world.Controlled()});
 }
 
+void Sandbox::Whirl()
+{
+    for (auto& p : props_) {
+        if (p->Held()) continue;
+        p->Kick({std::sin(clock_ + p->Anchor().x) * 2.0f, 5.0f, std::cos(clock_ + p->Anchor().z) * 2.0f});
+    }
+}
+
+void Sandbox::KeepHeld()
+{
+    if (!held_) return;
+    for (auto it = props_.begin(); it != props_.end(); ++it) {
+        if (it->get() == held_) {
+            kept_.push_back(std::move(*it));
+            props_.erase(it);
+            break;
+        }
+    }
+    // Keep holding it until the reset; it now lives in kept_.
+}
+
 void Sandbox::AddDust(Vector3 at, float seconds)
 {
     dust_.push_back({at, seconds});
@@ -457,7 +527,8 @@ void Sandbox::Update(float dt, World& world)
         const Vector3 at = Vector3Add(Vector3Add(world.Eye(), Vector3Scale(f, 0.5f)), Vector3Add(Vector3Scale(right, 0.22f), {0, -0.2f, 0}));
         held_->PlaceInHand(at, std::atan2(f.x, f.z) * RAD2DEG);
     }
-    for (auto& p : props_) p->Step(dt, world);
+    for (auto& p : props_) p->Step(dt * 1.0f, world);
+    for (auto& k : kept_) k->Step(dt, world);
     board_->Redraw();
 }
 
@@ -465,6 +536,7 @@ void Sandbox::Draw(Renderer& r) const
 {
     for (const auto& i : fixed_) i->Draw(r);
     for (const auto& p : props_) p->Draw(r);
+    for (const auto& k : kept_) k->Draw(r);
 }
 
 void Sandbox::DrawTransparent(Renderer& r) const

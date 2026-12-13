@@ -2,6 +2,7 @@
 // A bench of seats bolted to one steel frame (composition: a SeatRow HAS seats).
 #include "world/Seat.h"
 
+#include <cmath>
 #include <vector>
 
 class SeatRow : public PlacedObject {
@@ -30,4 +31,22 @@ private:
     float Length() const { return Spacing * static_cast<float>(seats_.size() - 1); }
 
     std::vector<Seat> seats_;
+};
+
+// A duplicate bench that flickers in and out when the loop starts breaking.
+class GhostRow : public SeatRow {
+public:
+    using SeatRow::SeatRow;
+    void SetActive(bool on) { active_ = on; }
+    void Update(float dt) override { time_ += dt; }
+    void Draw(Renderer& r) const override
+    {
+        if (active_ && std::sin(time_ * 3.1f) + std::sin(time_ * 7.7f) > -0.6f) SeatRow::Draw(r);
+    }
+    void DrawTransparent(Renderer&) const override {}
+    void CollectColliders(std::vector<BoundingBox>&) const override {}
+
+private:
+    bool active_ = false;
+    float time_ = 0.0f;
 };

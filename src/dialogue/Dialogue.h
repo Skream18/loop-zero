@@ -16,6 +16,7 @@ struct DialogueContext {
     const Journal* journal = nullptr;
 
     bool Knows(const std::string& key) const;   // remembered across loops
+    bool Flag(const std::string& flag) const;   // set earlier in this loop
 };
 
 using Condition = std::function<bool(const DialogueContext&)>;
@@ -27,6 +28,7 @@ struct DialogueChoice {
     std::string remember;          // fact you keep forever (journal key)
     std::string journal;           // journal entry written when you learn it
     Condition condition;           // empty = always available
+    std::string loopFlag;          // set for the rest of this loop (e.g. "released-abdur")
 };
 
 struct DialogueNode {
@@ -50,8 +52,13 @@ private:
 };
 
 // Small helpers to keep the dialogue scripts readable.
-inline DialogueChoice End(std::string text, int trust = 0) { return {std::move(text), -1, trust, {}, {}, {}}; }
-inline DialogueChoice Go(std::string text, int next, int trust = 0) { return {std::move(text), next, trust, {}, {}, {}}; }
+inline DialogueChoice End(std::string text, int trust = 0) { return {std::move(text), -1, trust, {}, {}, {}, {}}; }
+inline DialogueChoice Go(std::string text, int next, int trust = 0) { return {std::move(text), next, trust, {}, {}, {}, {}}; }
+inline DialogueChoice Mark(DialogueChoice choice, std::string flag)
+{
+    choice.loopFlag = std::move(flag);
+    return choice;
+}
 inline DialogueChoice If(Condition c, DialogueChoice choice)
 {
     choice.condition = std::move(c);

@@ -9,7 +9,11 @@
 #include "dialogue/Conversation.h"
 #include "entities/Player.h"
 #include "gameplay/Ability.h"
+#include "actors/Echo.h"
 #include "gameplay/CharacterSwitcher.h"
+#include "gameplay/GlitchDirector.h"
+#include "gameplay/Powers.h"
+#include "modes/GameMode.h"
 #include "gameplay/Puzzles.h"
 #include "gameplay/Reactions.h"
 #include "gameplay/Sandbox.h"
@@ -43,6 +47,8 @@ const Preset kPresets[] = {
     {{-1.75f, 1.62f, 1.55f}, {0.6f, 1.35f, -4.6f}},
     {{-1.2f, 1.62f, -2.3f}, {-1.75f, 2.67f, -0.1f}},
     {{4.6f, 1.62f, 1.6f}, {6.0f, 1.3f, 2.35f}},
+    {{1.0f, 1.6f, -2.2f}, {3.6f, 0.4f, -2.9f}},     // 10: front walkway (ghost desks)
+    {{0.5f, 1.5f, 1.6f}, {0.56f, 1.0f, 3.97f}},     // 11: back row (the echo)
 };
 constexpr int kStartPreset = 7;
 constexpr float kRealSecondsPerGameMinute = 60.0f;   // the loop lasts 10 real minutes
@@ -53,19 +59,23 @@ const char* kStudentNames[3] = {"Abdur Rehman", "Fahad Ahmed", "Sami Munir"};
 
 Game::Game(const TestOptions& options) : test_(options)
 {
-    SetConfigFlags(FLAG_MSAA_4X_HINT | FLAG_VSYNC_HINT | FLAG_WINDOW_RESIZABLE);
-    InitWindow(1600, 900, "PERIOD ZERO");
-    SetExitKey(KEY_NULL);   // Esc is handled by us
-    SetTargetFPS(144);
-
+    // (The window is created once in main, so you can return to the menu.)
+    mode_      = MakeMode(test_.mode);
     meshes_    = std::make_unique<MeshLibrary>();
     lighting_  = std::make_unique<LightingSystem>();
     textures_  = std::make_unique<TextureBank>();
     // Labels are drawn into textures; make them now, not in the middle of a frame.
-    for (const char* t : {"07", "BREAK IT", "IT WATCHES FROM THE WALL"}) textures_->Label(t);
+    for (const char* t : {"07", "BREAK IT", "IT WATCHES FROM THE WALL", "~Lecture() { release(everything); }"})
+        textures_->Label(t);
     renderer_  = std::make_unique<Renderer>(*meshes_, *lighting_);
     classroom_ = std::make_unique<Classroom>(*textures_);
     cast_      = std::make_unique<Cast>(*textures_);
+    if (mode_->Horror()) {
+        cast_->SetHorror(true);
+        cast_->Rebuild();
+    }
+    powers_    = std::make_unique<PowerSet>();
+    glitch_    = std::make_unique<GlitchDirector>();
     player_    = std::make_unique<Player>(Vector3{0, 0, 0}, 0.0f);
     hud_       = std::make_unique<Hud>();
     script_    = std::make_unique<LectureScript>();
@@ -75,10 +85,10 @@ Game::Game(const TestOptions& options) : test_(options)
     puzzles_   = std::make_unique<PuzzleManager>();
 
     // Screenshot runs must never touch the real save file.
-    journal_ = std::make_unique<Journal>(test_.shotPreset >= 0 ? std::string() : std::string("period_zero.sav"));
+    journal_ = std::make_unique<Journal>(test_.shotPreset >= 0 ? std::string() : mode_->SaveFile());
     journal_->Load();
 
-    loop_ = std::make_unique<LoopManager>(kRealSecondsPerGameMinute, journal_->LoopsSurvived() + 1);
+    loop_ = std::make_unique<LoopManager>(kRealSecondsPerGameMinute, std::max(test_.loop, journal_->LoopsSurvived() + 1));
     loop_->AddListener(this);              // first: let go of anyone you control
     loop_->AddListener(journal_.get());
     loop_->AddListener(cast_.get());
@@ -90,6 +100,19 @@ Game::Game(const TestOptions& options) : test_(options)
     world_->AddListener(reactions_.get());
     world_->AddListener(puzzles_.get());
     world_->chaos.Set(test_.chaos);
+    world_->mode = mode_.get();
+    // Testing: pre-set knowledge ("key") or loop flags ("!flag").
+    {
+        std::string f = test_.flags + ",";
+        for (size_t a = 0, b; (b = f.find(',', a)) != std::string::npos; a = b + 1) {
+            const std::string k = f.substr(a, b - a);
+            if (k.empty()) continue;
+            if (k == "xray") world_->xraySeconds = 999.0f;
+            else if (k[0] == '!') journal_->SetLoopFlag(k.substr(1));
+            else journal_->AddOnce(k, 1, "11:00", "(test) " + k);
+        }
+    }
+    mode_->OnStart(*world_);
 
     const BoundingBox bounds = classroom_->Bounds();
     lighting_->SetRoomBounds(bounds.min, bounds.max);
@@ -104,6 +127,7 @@ Game::Game(const TestOptions& options) : test_(options)
     }
     if (test_.shotPreset < 0) DisableCursor();
     if (journal_->LoopsSurvived() > 0) hud_->Toast("...11:00 again. You remember everything.");
+    if (mode_->Horror()) lighting_->SetMood(mode_->LightLevel());
 }
 
 Game::~Game()
@@ -120,7 +144,7 @@ Game::~Game()
     textures_.reset();
     lighting_.reset();
     meshes_.reset();
-    CloseWindow();
+    lighting_.reset();
 }
 
 void Game::ApplyCameraPreset(int index)
@@ -148,7 +172,10 @@ void Game::OnLoopReset(int newLoop)
     oldInkRemarked_ = false;
     for (bool& b : notesDropped_) b = false;
     world_->chatterSeconds = 0.0f;
+    world_->xraySeconds = 0.0f;
     world_->chaos.Set(0.0f);
+    powers_->NewLoop();
+    mode_->OnLoopReset(*world_, newLoop);
     hud_->Toast(newLoop == 2 ? "11:00. Wait... didn't this already happen?" : "11:00. Again.");
 }
 
@@ -255,8 +282,12 @@ void Game::UpdateLecture()
     const bool runs = loop_->WorldRuns();
     const ScriptLine* bark = reactions_->Current();
     const ScriptLine* line = runs ? script_->LineAt(loop_->Clock().Elapsed()) : nullptr;
+    const int lineIndex = line ? static_cast<int>(line - script_->Lines().data()) : -1;
+    shownLine_ = glitch_->Filter(line, lineIndex, loop_->Loop());
+    if (mode_->Horror() && shownLine_ && shownLine_->speaker == "The Professor") shownLine_ = nullptr;   // silent
+    if (bark) shownLine_ = bark;
     const ScriptLine* speaking = bark ? bark : line;
-    cast_->SetSpeaker(runs && speaking ? speaking->speaker : std::string());
+    cast_->SetSpeaker(runs && speaking && !mode_->Horror() ? speaking->speaker : std::string());
 
     // Your writing from the last loop has come back, faintly.
     if (runs && !oldInkRemarked_ && loop_->Loop() >= 2 && sandbox_->Board().HasOldInk() && loop_->Clock().Elapsed() > 0.35f) {
@@ -271,6 +302,7 @@ void Game::UpdateLecture()
     const int index = static_cast<int>(line - script_->Lines().data());
     if (index == lastLineIndex_) return;
     lastLineIndex_ = index;
+    powers_->HearLecture(line->text, *world_);
     if (loop_->Loop() < 2) return;   // the first time through, nothing seems strange
 
     const std::string time = loop_->Clock().Text().substr(0, 5);
@@ -307,6 +339,7 @@ void Game::Wrestle()
     }
     world_->chaos.Add(25.0f);
     world_->Emit({EventType::Wrestle, target->Name(), target});
+    if (auto* sandboxMode = dynamic_cast<SandboxMode*>(mode_.get())) sandboxMode->CountWrestle();
 
     // Something falls out of their pocket (once per loop each).
     const char* keys[3] = {"note-abdur", "note-fahad", "note-sami"};
@@ -347,9 +380,19 @@ void Game::HandleInput(float dt)
     World& w = *world_;
     if (overlay_ == Overlay::Drawing) { UpdateDrawing(); return; }
     if (overlay_ == Overlay::Switches) { UpdateSwitchMenu(); return; }
+    if (overlay_ == Overlay::Pause) {
+        if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_ONE)) { overlay_ = Overlay::None; SetCursorFree(false); }
+        if (IsKeyPressed(KEY_TWO)) { backToMenu_ = true; quit_ = true; }
+        if (IsKeyPressed(KEY_THREE)) quit_ = true;
+        return;
+    }
     if (conversation_) return;   // handled in UpdateConversation
 
-    if (IsKeyPressed(KEY_ESCAPE)) quit_ = true;
+    if (IsKeyPressed(KEY_ESCAPE)) {
+        overlay_ = Overlay::Pause;
+        SetCursorFree(true);
+        return;
+    }
     if (IsKeyPressed(KEY_TAB)) SetCursorFree(IsCursorHidden());
     if (journal_->Unlocked() && IsKeyPressed(KEY_J)) {
         overlay_ = Overlay::Journal;
@@ -372,10 +415,22 @@ void Game::HandleInput(float dt)
     const bool running = loop_->GetPhase() == LoopManager::Phase::Running;
     if (!running) return;
 
-    // Switch character: 1 Abdur, 2 Fahad, 3 Sami, 0 yourself.
-    if (IsKeyPressed(KEY_ONE)) switcher_->SwitchTo(0, w);
-    if (IsKeyPressed(KEY_TWO)) switcher_->SwitchTo(1, w);
-    if (IsKeyPressed(KEY_THREE)) switcher_->SwitchTo(2, w);
+    // Exam Rush: 1-3 answer the pop quiz instead of switching.
+    if (mode_->PendingQuiz()) {
+        if (IsKeyPressed(KEY_ONE)) mode_->Answer(0, w);
+        if (IsKeyPressed(KEY_TWO)) mode_->Answer(1, w);
+        if (IsKeyPressed(KEY_THREE)) mode_->Answer(2, w);
+    } else {
+        // Switch character: 1 Abdur, 2 Fahad, 3 Sami, 0 yourself.
+        if (IsKeyPressed(KEY_ONE)) switcher_->SwitchTo(0, w);
+        if (IsKeyPressed(KEY_TWO)) switcher_->SwitchTo(1, w);
+        if (IsKeyPressed(KEY_THREE)) switcher_->SwitchTo(2, w);
+    }
+    // Lecture powers: 5 Encapsulation, 6 Inheritance, 7 Polymorphism, 8 Constructor.
+    const int powerKeys[4] = {KEY_FIVE, KEY_SIX, KEY_SEVEN, KEY_EIGHT};
+    for (int i = 0; i < 4; ++i)
+        if (IsKeyPressed(powerKeys[i])) powers_->All()[static_cast<size_t>(i)]->TryUse(w);
+    if (IsKeyPressed(KEY_K) && mode_->UsesAccuse()) Accuse();
     if (IsKeyPressed(KEY_ZERO) || IsKeyPressed(KEY_GRAVE)) switcher_->Release(w);
 
     // E: talk to someone, otherwise use what you look at.
@@ -427,12 +482,17 @@ void Game::Update(float dt)
     World& w = *world_;
     hud_->Update(dt);
     reactions_->Update(dt);
+    if (ending_) {
+        UpdateEnding(dt);
+        return;
+    }
 
     if (overlay_ == Overlay::Journal || overlay_ == Overlay::Note) {
         UpdateOverlay();
         return;
     }
     HandleInput(dt);
+    if (overlay_ == Overlay::Pause) return;   // everything waits
     // Late requests from abilities used this frame.
     if (w.wantSwitchMenu) { w.wantSwitchMenu = false; overlay_ = Overlay::Switches; }
 
@@ -452,10 +512,29 @@ void Game::Update(float dt)
         const float worldDt = dt * (fast ? kFastForward : 1.0f);
         classroom_->Update(worldDt);
         cast_->SetLoopMinute(loop_->Clock().Elapsed());
-        cast_->Update(worldDt, player_->GetEye());
+        if (mode_->Horror()) cast_->UpdateHorror(worldDt, player_->GetEye(), player_->Forward());
+        else cast_->Update(worldDt, player_->GetEye());
+        mode_->Update(worldDt, w);
         sandbox_->Update(worldDt, w);
     }
     switcher_->Update(dt, w);
+    w.xraySeconds = std::max(0.0f, w.xraySeconds - dt);
+    glitch_->Update(w, puzzles_->SolvedCount(w), !mode_->Horror());
+
+    // Endings.
+    if (mode_->StoryEnding() && journal_->HasLoopFlag("destructor")) {
+        StartEnding("THE DESTRUCTOR WAS CALLED",
+                    "Loop " + std::to_string(loop_->Loop()) + ". The professor finished the sentence, and the marker did "
+                    "not fall. Abdur studied for the exam (mostly). Fahad got his chai at 11:15, and it tasted different. "
+                    "Sami's notes were complete. At 11:11 the professor walked out into the corridor, retired, and smiled. "
+                    "Every object that is created must one day be destroyed. Even this lecture.",
+                    true);
+        return;
+    }
+    if (mode_->Won()) {
+        StartEnding(mode_->WinTitle(), mode_->WinText(), false);
+        return;
+    }
     classroom_->SetClockTime(loop_->Clock().MinutesSinceMidnight());
     classroom_->SetDoorOpen(cast_->DoorOpen());
 
@@ -502,6 +581,7 @@ void Game::Draw() const
     sandbox_->DrawTransparent(*renderer_);
     rlEnableDepthMask();
     rlEnableBackfaceCulling();
+    DrawXray();
     EndMode3D();
 
     const World& w = *world_;
@@ -510,7 +590,8 @@ void Game::Draw() const
     s.loop = loop_->Loop();
     s.minute = loop_->Clock().Elapsed();
     const ScriptLine* bark = reactions_->Current();
-    s.line = loop_->WorldRuns() ? (bark ? bark : script_->LineAt(s.minute)) : nullptr;
+    s.line = loop_->WorldRuns() ? shownLine_ : nullptr;
+    (void)bark;
     s.freeze = loop_->FreezeAmount();
     s.flash = loop_->FlashAmount();
     s.fastForward = IsKeyDown(KEY_F) && loop_->WorldRuns();
@@ -539,7 +620,29 @@ void Game::Draw() const
     s.sleep = std::min(1.0f, sleepHold_ / 1.2f);
     s.puzzlesSolved = puzzles_->SolvedCount(w);
     s.puzzlesTotal = puzzles_->Count();
-    hud_->Draw(s);
+    s.mode = mode_->Name();
+    s.objective = mode_->Objective(w);
+    s.accuse = mode_->UsesAccuse();
+    {
+        const char* keys[4] = {"5", "6", "7", "8"};
+        for (size_t i = 0; i < powers_->All().size(); ++i) {
+            const auto& p = powers_->All()[i];
+            s.powers.push_back({keys[i], p->Name(), p->UsesLeft(), p->Unlocked(w)});
+        }
+    }
+    if (w.xraySeconds > 0.0f) {
+        for (const auto& item : XrayItems()) {
+            const Vector2 sp = GetWorldToScreen(item.first, player_->GetCamera());
+            if (Vector3DotProduct(player_->Forward(), Vector3Subtract(item.first, player_->GetEye())) > 0)
+                s.xray.push_back({sp, item.second});
+        }
+    }
+    if (!ending_ || endingTime_ < 9.0f) hud_->Draw(s);
+    if (const QuizQuestion* q = mode_->PendingQuiz()) hud_->DrawQuiz(q->question, q->answers);
+    if (ending_ && endingTime_ >= 9.0f)
+        hud_->DrawEnding(endingTitle_, endingText_, endingTime_ - 9.0f, endingTime_ > 12.0f,
+                         endingStory_ ? "Press Enter  -  a new semester begins" : "Press Enter to return to the menu");
+    if (overlay_ == Overlay::Pause) hud_->DrawPause();
 
     if (conversation_) {
         hud_->DrawDialogue(conversation_->Speaker().Name(), conversation_->VisibleLine(), conversation_->ChoiceTexts(),
@@ -554,4 +657,86 @@ void Game::Draw() const
     if (overlay_ == Overlay::Journal) hud_->DrawJournal(*journal_, journalScroll_);
     if (overlay_ == Overlay::Note) hud_->DrawNoteInput(note_);
     EndDrawing();
+}
+
+// ------------------------------------------------------------- milestone 5-7
+void Game::Accuse()
+{
+    NPC* npc = cast_->TalkTarget(player_->GetCamera(), 4.0f);
+    if (!npc || npc->Name() == "The Professor" || npc == switcher_->Current()) {
+        hud_->Toast("Look at a classmate (up close) to accuse them.");
+        return;
+    }
+    mode_->Accuse(*npc, *world_);
+}
+
+std::vector<std::pair<Vector3, std::string>> Game::XrayItems() const
+{
+    std::vector<std::pair<Vector3, std::string>> items;
+    items.push_back({{-2.1f, 0.8f, -4.2f}, "Locked drawer: an attendance register + a note"});
+    if (!classroom_->Clock().IsBroken()) items.push_back({classroom_->Clock().Centre(), "Inside the clock: a tiny brass key"});
+    items.push_back({{-1.9f, 2.6f, 0.0f}, "Under the blade: \"07\""});
+    const char* pockets[3] = {"Pocket: a note to himself", "Pocket: a soft canteen receipt", "Bag: a folded page"};
+    for (int i = 0; i < 3; ++i) {
+        const NPC* n = cast_->PlayableNpc(i);
+        if (n && n->IsVisible() && !n->Possessed()) items.push_back({Vector3Subtract(n->HeadPosition(), {0, 0.55f, 0}), pockets[i]});
+    }
+    items.push_back({Vector3Subtract(cast_->GetProfessor().HeadPosition(), {0, 0.35f, 0}), "Breast pocket: a retirement letter, dated today"});
+    return items;
+}
+
+void Game::DrawXray() const
+{
+    if (world_->xraySeconds <= 0.0f) return;
+    // Glowing outlines seen straight through walls and wood.
+    rlDisableDepthTest();
+    const float pulse = 0.04f + 0.01f * std::sin(static_cast<float>(GetTime()) * 6.0f);
+    for (const auto& item : XrayItems())
+        renderer_->Draw(Shape::Sphere, xf::Compose(item.first, {pulse, pulse, pulse}), {200, 140, 255, 255},
+                        Surface{nullptr, {1, 1}, 1.0f, 2.0f});
+    rlEnableDepthTest();
+    world_->Learn("xray-seen", "Encapsulation let me see inside things: the clock hides a key, the lectern drawer holds "
+                               "the professor's register, and his breast pocket holds a retirement letter.");
+}
+
+void Game::StartEnding(const std::string& title, const std::string& text, bool story)
+{
+    ending_ = true;
+    endingStory_ = story;
+    endingTime_ = 0.0f;
+    endingTitle_ = title;
+    endingText_ = text;
+    conversation_.reset();
+    overlay_ = Overlay::None;
+    if (story) world_->Learn("ending-story", "I called the destructor. The lecture ended. ...And then a new semester began.");
+}
+
+void Game::UpdateEnding(float dt)
+{
+    const float before = endingTime_;
+    endingTime_ += dt;
+    auto at = [&](float t) { return before < t && endingTime_ >= t; };
+    if (endingStory_) {
+        // The professor finally finishes the sentence.
+        if (at(0.5f)) reactions_->Say("The Professor", "So. When the destructor is finally called, everything the object held is...", 4.0f, true);
+        if (at(4.5f)) reactions_->Say("The Professor", "...released.", 2.5f, true);
+        if (at(7.0f)) reactions_->Say("The Professor", "Thank you, class. It has been an honour. Class dismissed.", 2.5f, true);
+        cast_->SetSpeaker(reactions_->Current() ? "The Professor" : "");
+        cast_->Update(dt, player_->GetEye());
+    }
+    if (endingTime_ > 12.0f && (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE))) {
+        ending_ = false;
+        if (endingStory_) {
+            // "Good morning, class." A new loop begins, with a new cause.
+            const int semester = 2 + (journal_->Knows("semester-2") ? 1 : 0);
+            world_->Learn("semester-" + std::to_string(semester),
+                          "New semester. Same room, same 11:00. \"Good morning, class.\" Something else is holding on now.");
+            journal_->ClearLoopFlags();
+            loop_->ForceReset();
+            hud_->Toast("\"Good morning, class.\"", 5.0f);
+        } else {
+            backToMenu_ = true;
+            quit_ = true;
+        }
+    }
 }

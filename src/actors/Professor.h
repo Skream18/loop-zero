@@ -7,7 +7,7 @@
 
 class Professor : public NPC {
 public:
-    explicit Professor(const TextureBank& textures);
+    Professor(const TextureBank& textures, bool faceless = false);
 
     void CollectColliders(std::vector<BoundingBox>& out) const override;
     bool CanTalk() const override { return !dropped_; }

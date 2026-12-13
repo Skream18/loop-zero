@@ -18,7 +18,11 @@ public:
     float MinutesSinceMidnight() const { return StartMinute + (elapsed_ < length_ ? elapsed_ : length_); }
     float LoopLength() const { return length_; }
     void SetLoopLength(float minutes) { length_ = minutes; }
-    void Skip(float minutes) { elapsed_ = elapsed_ + minutes < length_ - 0.05f ? elapsed_ + minutes : length_ - 0.05f; }
+    void Skip(float minutes)
+    {
+        elapsed_ = elapsed_ + minutes < length_ - 0.05f ? elapsed_ + minutes : length_ - 0.05f;
+        if (elapsed_ < 0.0f) elapsed_ = 0.0f;
+    }
     std::string Text() const;                                          // "11:04 AM"
 
 private:

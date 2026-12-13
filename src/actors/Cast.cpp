@@ -1,5 +1,6 @@
 #include "actors/Cast.h"
 
+#include "actors/Echo.h"
 #include "actors/Professor.h"
 #include "actors/Students.h"
 #include "raymath.h"
@@ -14,14 +15,15 @@ Cast::Cast(const TextureBank& textures) : textures_(textures)
 void Cast::Spawn()
 {
     npcs_.clear();
-    auto prof = std::make_unique<Professor>(textures_);
+    auto prof = std::make_unique<Professor>(textures_, horror_);
     professor_ = prof.get();
     npcs_.push_back(std::move(prof));
 
     // Seats: (row, block, seat). Row 0 is the front row, block 1 the middle block.
-    auto sami = std::make_unique<SamiMunir>(room::SeatAnchor(0, 1, 4), textures_);     // front row, of course
-    auto abdur = std::make_unique<AbdurRehman>(room::SeatAnchor(1, 1, 2), textures_);
-    auto fahad = std::make_unique<FahadAhmed>(room::SeatAnchor(2, 2, 2), textures_);   // aisle seat, near the door
+    // impostor_ (Impostor mode) builds a copy of one student with a small tell.
+    auto sami = std::make_unique<SamiMunir>(room::SeatAnchor(0, 1, 4), textures_, impostor_ == 2);     // front row
+    auto abdur = std::make_unique<AbdurRehman>(room::SeatAnchor(1, 1, 2), textures_, impostor_ == 0);
+    auto fahad = std::make_unique<FahadAhmed>(room::SeatAnchor(2, 2, 2), textures_, impostor_ == 1);   // by the door
     fahad_ = fahad.get();
     students_[0] = abdur.get();  playables_[0] = abdur.get();
     students_[1] = fahad.get();  playables_[1] = fahad.get();
@@ -29,6 +31,25 @@ void Cast::Spawn()
     npcs_.push_back(std::move(sami));
     npcs_.push_back(std::move(abdur));
     npcs_.push_back(std::move(fahad));
+
+    auto echo = std::make_unique<Echo>(horror_ ? Vector3{0.0f, 0, 4.3f} : room::SeatAnchor(6, 1, 3), textures_, horror_);
+    echo_ = echo.get();
+    npcs_.push_back(std::move(echo));
+}
+
+void Cast::UpdateHorror(float dt, Vector3 playerEye, Vector3 forward)
+{
+    for (auto& npc : npcs_) {
+        npc->SetPlayerEye(playerEye);
+        const bool student = npc.get() == students_[0] || npc.get() == students_[1] || npc.get() == students_[2];
+        if (student && !npc->Possessed()) {
+            const Vector3 to = Vector3Normalize(Vector3Subtract(npc->HeadPosition(), playerEye));
+            const bool seen = Vector3DotProduct(to, forward) > 0.5f;
+            npc->SetStare(true);
+            if (seen) continue;   // frozen while you look
+        }
+        npc->Update(dt);
+    }
 }
 
 void Cast::SetSpeaker(const std::string& name)

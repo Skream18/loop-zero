@@ -78,8 +78,14 @@ bool Journal::Knows(const std::string& key) const
     return std::find(onceKeys_.begin(), onceKeys_.end(), key) != onceKeys_.end();
 }
 
+bool Journal::HasLoopFlag(const std::string& flag) const
+{
+    return std::find(loopFlags_.begin(), loopFlags_.end(), flag) != loopFlags_.end();
+}
+
 void Journal::OnLoopReset(int newLoop)
 {
+    loopFlags_.clear();
     ++loopsSurvived_;
     const int previous = newLoop - 1;
     if (loopsSurvived_ == 1) {

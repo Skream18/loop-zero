@@ -144,6 +144,33 @@ void Hud::Draw(const HudState& s) const
         }
     }
 
+    // Mode + objective (top centre).
+    if (!s.objective.empty() && toastTime_ <= 0.0f) {
+        const std::string o = s.mode + ":  " + s.objective;
+        const float tw = Measure(o.c_str(), 18);
+        DrawRectangleRounded({w / 2 - tw / 2 - 14, 22, tw + 28, 30}, 0.4f, 6, {0, 0, 0, 120});
+        Text(o.c_str(), w / 2 - tw / 2, 27, 18, {235, 225, 200, 235});
+    }
+    // Lecture powers (bottom-left, above the help line).
+    {
+        float x = 20;
+        for (const PowerView& p : s.powers) {
+            if (!p.unlocked) continue;
+            const std::string label = p.key + "  " + p.name + " (" + std::to_string(p.usesLeft) + ")";
+            const float tw = Measure(label.c_str(), 17);
+            DrawRectangleRounded({x - 6, h - 72, tw + 12, 28}, 0.4f, 6, p.usesLeft > 0 ? Color{60, 40, 90, 220} : Color{40, 40, 44, 200});
+            Text(label.c_str(), x, h - 68, 17, p.usesLeft > 0 ? Color{220, 190, 255, 255} : Color{130, 130, 130, 255});
+            x += tw + 20;
+        }
+        if (s.accuse) Text("K  accuse the person you look at", x, h - 68, 17, {255, 150, 130, 255});
+    }
+    // X-ray labels (Encapsulation).
+    for (const XrayLabel& x : s.xray) {
+        const float tw = Measure(x.text.c_str(), 17);
+        DrawRectangleRounded({x.screen.x - tw / 2 - 8, x.screen.y - 30, tw + 16, 24}, 0.4f, 6, {60, 20, 90, 200});
+        Text(x.text.c_str(), x.screen.x - tw / 2, x.screen.y - 27, 17, {230, 200, 255, 255});
+    }
+
     // What's in your hand, and what you can do with what you look at.
     if (!s.held.empty()) Text(("Holding: " + s.held + "   (click throw, Q drop)").c_str(), w / 2 - 170, h - 120, 18, {230, 230, 230, 220});
     if (!s.prompt.empty() && !s.lookName && !s.inConversation) {
@@ -313,6 +340,51 @@ void Hud::DrawDialogue(const std::string& speaker, const std::string& line, cons
         Text(TextFormat("%d.", static_cast<int>(i) + 1), box.x + 32, y, 22, {255, 210, 130, 255});
         Text(choices[i].c_str(), box.x + 64, y, 22, hover ? Color{255, 236, 200, 255} : Color{210, 210, 215, 255});
         y += 36;
+    }
+}
+
+void Hud::DrawEnding(const std::string& title, const std::string& text, float time, bool canContinue,
+                     const std::string& continueText) const
+{
+    const float w = static_cast<float>(GetScreenWidth()), h = static_cast<float>(GetScreenHeight());
+    const unsigned char a = static_cast<unsigned char>(255 * std::min(1.0f, time / 1.5f));
+    DrawRectangle(0, 0, static_cast<int>(w), static_cast<int>(h), {250, 248, 240, a});
+    const Color ink{40, 40, 50, a};
+    const float tw = MeasureTextEx(font_, title.c_str(), 54, 2).x;
+    DrawTextEx(font_, title.c_str(), {w / 2 - tw / 2, h * 0.25f}, 54, 2, ink);
+    float y = h * 0.25f + 90;
+    for (const std::string& l : Wrap(text, w * 0.6f, font_, 26)) {
+        const float lw = MeasureTextEx(font_, l.c_str(), 26, 1).x;
+        DrawTextEx(font_, l.c_str(), {w / 2 - lw / 2, y}, 26, 1, ink);
+        y += 36;
+    }
+    if (canContinue) {
+        const float cw = MeasureTextEx(font_, continueText.c_str(), 22, 1).x;
+        DrawTextEx(font_, continueText.c_str(), {w / 2 - cw / 2, h * 0.82f}, 22, 1, {120, 110, 100, a});
+    }
+}
+
+void Hud::DrawQuiz(const std::string& question, const std::string answers[3]) const
+{
+    const float w = static_cast<float>(GetScreenWidth());
+    const Rectangle box{w / 2 - 360, 120, 720, 200};
+    DrawRectangleRounded(box, 0.08f, 6, {245, 240, 225, 240});
+    DrawTextEx(font_, "POP QUIZ", {box.x + 24, box.y + 14}, 22, 1, {170, 60, 50, 255});
+    DrawTextEx(font_, question.c_str(), {box.x + 24, box.y + 44}, 24, 1, {30, 30, 40, 255});
+    for (int i = 0; i < 3; ++i)
+        DrawTextEx(font_, TextFormat("%d.  %s", i + 1, answers[i].c_str()), {box.x + 40, box.y + 88 + i * 34.0f}, 22, 1,
+                   {40, 60, 140, 255});
+}
+
+void Hud::DrawPause() const
+{
+    const float w = static_cast<float>(GetScreenWidth()), h = static_cast<float>(GetScreenHeight());
+    DrawRectangle(0, 0, static_cast<int>(w), static_cast<int>(h), {0, 0, 0, 160});
+    const char* lines[] = {"PAUSED", "Esc / 1   Resume", "2   Main menu (change mode)", "3   Quit"};
+    for (int i = 0; i < 4; ++i) {
+        const float size = i == 0 ? 48.0f : 26.0f;
+        const float tw = Measure(lines[i], size);
+        Text(lines[i], w / 2 - tw / 2, h * 0.32f + i * 56.0f + (i ? 20 : 0), size, i == 0 ? Color{255, 230, 180, 255} : WHITE);
     }
 }
 

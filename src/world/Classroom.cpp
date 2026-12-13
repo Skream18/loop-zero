@@ -46,6 +46,15 @@ void Classroom::BuildSeating(const TextureBank& textures)
         }
     }
 
+    // Duplicated desks for when the loop starts breaking (hidden at first).
+    const Vector3 ghostSpots[] = {{-4.6f, 0, -2.75f}, {3.0f, 0, -2.9f}, {4.7f, 0, 4.1f}};
+    for (int i = 0; i < 3; ++i) {
+        std::vector<Fabric> f(3, static_cast<Fabric>(i % 3));
+        auto g = std::make_unique<GhostRow>(ghostSpots[i], f, std::vector<float>(3, 0.2f), textures);
+        ghosts_.push_back(g.get());
+        objects_.push_back(std::move(g));
+    }
+
     objects_.push_back(std::make_unique<PlasticChair>(Vector3{-5.55f, 0, 4.35f}, 35.0f, textures));
 }
 
@@ -55,7 +64,9 @@ void Classroom::BuildFixtures(const TextureBank& textures)
     const float front = MinZ;
 
     // Front wall: projector screen, whiteboard, clock, socket, lectern.
-    objects_.push_back(std::make_unique<ProjectorScreen>(Vector3{0.2f, 1.85f, front}, 0.0f, textures));
+    auto screen = std::make_unique<ProjectorScreen>(Vector3{0.2f, 1.85f, front}, 0.0f, textures);
+    projector_ = screen.get();
+    objects_.push_back(std::move(screen));
     objects_.push_back(std::make_unique<Whiteboard>(Vector3{3.75f, 1.55f, front}, 0.0f, textures));
     auto clock = std::make_unique<WallClock>(Vector3{4.55f, 2.52f, front}, 0.0f, textures);
     clock_ = clock.get();
@@ -107,8 +118,19 @@ void Classroom::OnLoopReset(int)
     for (Power p : {Power::Lights, Power::Fans, Power::Projector, Power::AC}) SetPower(p, true);
     for (SeatRow* row : rows_) row->ResetPlace();
     clock_->Repair();
+    projector_->SetMessage(nullptr);
     glitch_ = 0.0f;
     for (auto& obj : objects_) obj->SetGlitch(false);
+}
+
+void Classroom::SetGhostDesks(bool on)
+{
+    for (GhostRow* g : ghosts_) g->SetActive(on);
+}
+
+void Classroom::ProjectorMessage(const char* text)
+{
+    projector_->SetMessage(text);
 }
 
 void Classroom::SetPower(Power line, bool on)

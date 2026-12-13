@@ -3,8 +3,12 @@
 // Game is also a LoopListener: it puts the player back at 11:00.
 #include "loop/LoopListener.h"
 
+#include "raylib.h"
+
 #include <memory>
 #include <string>
+#include <utility>
+#include <vector>
 
 class MeshLibrary;
 class LightingSystem;
@@ -23,6 +27,9 @@ class Reactions;
 class CharacterSwitcher;
 class PuzzleManager;
 class World;
+class PowerSet;
+class GlitchDirector;
+class GameMode;
 
 struct TestOptions {
     int shotPreset = -1;      // >= 0: screenshot mode
@@ -32,6 +39,9 @@ struct TestOptions {
     int possess = -1;         // switch into this student at the start
     float chaos = 0.0f;
     std::string power;        // e.g. "fp" = fans and projector off
+    int mode = 0;             // index into AllModes()
+    std::string flags;        // comma-separated loop flags/knowledge to pre-set (testing)
+    int loop = 1;             // start at this loop number (testing)
 };
 
 class Game : public LoopListener {
@@ -42,12 +52,13 @@ public:
     Game& operator=(const Game&) = delete;
 
     void Run();
+    bool BackToMenu() const { return backToMenu_; }
 
     // LoopListener
     void OnLoopReset(int newLoop) override;
 
 private:
-    enum class Overlay { None, Journal, Note, Drawing, Switches };
+    enum class Overlay { None, Journal, Note, Drawing, Switches, Pause };
 
     void Update(float dt);
     void HandleInput(float dt);
@@ -62,6 +73,11 @@ private:
     void Draw() const;
     void ApplyCameraPreset(int index);
     void SetCursorFree(bool free) const;
+    void StartEnding(const std::string& title, const std::string& text, bool story);
+    void UpdateEnding(float dt);
+    void Accuse();
+    void DrawXray() const;
+    std::vector<std::pair<Vector3, std::string>> XrayItems() const;
 
     TestOptions test_;
     int frame_ = 0;
@@ -75,6 +91,12 @@ private:
     bool oldInkRemarked_ = false;
     bool drewThisVisit_ = false;
     bool notesDropped_[3] = {false, false, false};
+    bool backToMenu_ = false;
+    bool ending_ = false;
+    bool endingStory_ = false;
+    float endingTime_ = 0.0f;
+    std::string endingTitle_, endingText_;
+    const struct ScriptLine* shownLine_ = nullptr;
 
     std::unique_ptr<MeshLibrary> meshes_;
     std::unique_ptr<LightingSystem> lighting_;
@@ -93,4 +115,7 @@ private:
     std::unique_ptr<CharacterSwitcher> switcher_;
     std::unique_ptr<PuzzleManager> puzzles_;
     std::unique_ptr<World> world_;
+    std::unique_ptr<PowerSet> powers_;
+    std::unique_ptr<GlitchDirector> glitch_;
+    std::unique_ptr<GameMode> mode_;
 };

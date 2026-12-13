@@ -161,7 +161,12 @@ void ProjectorScreen::Draw(Renderer& r) const
     // Roller housing at the top, bottom weight bar, and the dark screen border.
     r.Draw(Shape::Cube, Part({0, h / 2 + 0.12f, 0.08f}, {w + 0.35f, 0.12f, 0.13f}), {236, 236, 234, 255});
     r.Draw(Shape::Quad, Part({0, 0.06f, 0.02f}, {w + 0.06f, h + 0.18f, 1}), {40, 40, 42, 255});
-    if (powered_) {
+    if (powered_ && message_) {
+        // Polymorphism: the projector shows a slide nobody made.
+        r.Draw(Shape::Quad, Part({0, 0.0f, 0.025f}, {w, h, 1}), {20, 22, 30, 255}, Surface{nullptr, {1, 1}, 0.9f, 1.0f});
+        r.Draw(Shape::Quad, Part({0, 0.0f, 0.027f}, {w * 0.9f, 0.3f, 1}), {120, 255, 160, 255},
+               Surface{&textures_.Label(message_), {1, 1}, 1.0f, 1.3f});
+    } else if (powered_) {
         r.Draw(Shape::Quad, Part({0, 0.0f, 0.025f}, {w, h, 1}), WHITE, Surface{&textures_.Slide(), {1, 1}, 0.85f, 1.15f});
     } else {
         // Projector off: a plain screen... with faint writing nobody noticed before.

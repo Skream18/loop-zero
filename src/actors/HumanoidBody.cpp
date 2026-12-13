@@ -134,6 +134,10 @@ void HumanoidBody::DrawHead(Renderer& r, const Matrix& h, const Pose& p) const
 
     Part(r, Shape::Sphere, h, {0, 0.12f, 0.005f}, {0.1f, 0.123f, 0.11f}, skin);               // skull
     Part(r, Shape::Sphere, h, {0, 0.065f, -0.018f}, {0.083f, 0.075f, 0.088f}, L.stubble ? Shade(skin, 0.86f) : skin);
+    if (L.faceless) {   // smooth, featureless face
+        DrawHair(r, h);
+        return;
+    }
     for (float s : {-1.0f, 1.0f}) {
         Part(r, Shape::Sphere, h, {s * 0.099f, 0.115f, 0.0f}, {0.015f, 0.03f, 0.02f}, skinDark);   // ears
         Part(r, Shape::Sphere, h, {s * 0.036f, 0.134f, -0.094f}, {0.018f, 0.011f, 0.008f}, {240, 236, 230, 255});

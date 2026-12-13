@@ -43,6 +43,11 @@ public:
     int Trust() const { return trust_; }
     void AddTrust(int amount) { trust_ += amount; }
     virtual bool CanTalk() const { return visible_; }
+    virtual void OnLoopFlag(const std::string& /*flag*/) {}   // a dialogue choice changed this loop
+
+    // Horror mode: stare at the player when unseen, freeze when seen.
+    void SetStare(bool stare) { stare_ = stare; }
+    void SetHidden(bool hidden) { visible_ = !hidden; }
 
     const std::string& Name() const { return name_; }
     const std::string& Role() const { return role_; }
@@ -88,6 +93,7 @@ protected:
     Vector3 lastDriven_{};
     float startle_ = 0.0f;
     float chatter_ = 0.0f;
+    bool stare_ = false;
     int trust_ = 0;
     HeldItem leftItem_ = HeldItem::None;
     HeldItem rightItem_ = HeldItem::None;
