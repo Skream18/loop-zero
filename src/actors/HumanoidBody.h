@@ -28,7 +28,7 @@ public:
     const Appearance& Look() const { return look_; }
 
 private:
-    void DrawTorso(Renderer& r, const Matrix& pelvis, const Matrix& spine) const;
+    void DrawTorso(Renderer& r, const Matrix& pelvis, const Matrix& spine, bool hideNeck) const;
     void DrawHead(Renderer& r, const Matrix& head, const Pose& pose) const;
     void DrawHair(Renderer& r, const Matrix& head) const;
     void DrawArm(Renderer& r, const Matrix& spine, const ArmPose& arm, int side, HeldItem item, Matrix& handOut) const;

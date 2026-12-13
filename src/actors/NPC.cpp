@@ -23,7 +23,10 @@ void NPC::SetPossessed(bool possessed)
 
 void NPC::DriveTo(Vector3 feet, float yawDeg)
 {
-    position_ = {feet.x, 0.0f, feet.z};
+    // Keep the body a little behind the camera, so your view is never blocked
+    // by your own shoulders; others still see you walking around.
+    const float a = yawDeg * DEG2RAD;
+    position_ = {feet.x + std::sin(a) * 0.32f, 0.0f, feet.z + std::cos(a) * 0.32f};
     yawDeg_ = yawDeg;
 }
 

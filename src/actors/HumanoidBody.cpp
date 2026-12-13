@@ -65,7 +65,7 @@ BodyFrames HumanoidBody::Draw(Renderer& r, const Matrix& root, const Pose& p, He
                               bool hideHead) const
 {
     BodyFrames f = Solve(root, p);
-    DrawTorso(r, f.pelvis, f.spine);
+    DrawTorso(r, f.pelvis, f.spine, hideHead);
     if (!hideHead) DrawHead(r, f.head, p);   // hidden when you look out through these eyes
     DrawArm(r, f.spine, p.arm[0], 0, leftHand, f.hand[0]);
     DrawArm(r, f.spine, p.arm[1], 1, rightHand, f.hand[1]);
@@ -76,7 +76,7 @@ BodyFrames HumanoidBody::Draw(Renderer& r, const Matrix& root, const Pose& p, He
 
 // --------------------------------------------------------------------- torso
 // One smooth torso surface (no stacked blobs), hips underneath, clothes details on top.
-void HumanoidBody::DrawTorso(Renderer& r, const Matrix& pelvis, const Matrix& spine) const
+void HumanoidBody::DrawTorso(Renderer& r, const Matrix& pelvis, const Matrix& spine, bool hideNeck) const
 {
     const Appearance& L = look_;
     const BodyMeshes& M = *mesh_;
@@ -89,7 +89,7 @@ void HumanoidBody::DrawTorso(Renderer& r, const Matrix& pelvis, const Matrix& sp
         Part(r, Shape::Sphere, pelvis, {0, 0.075f, -0.101f}, {0.02f, 0.015f, 0.006f}, {196, 160, 70, 255});
     }
     Body(r, M.torso, spine, {0, 0, 0}, top, {}, {1, 1, 1}, cloth);
-    Body(r, M.neck, spine, {0, 0.56f, 0.008f}, L.skin);
+    if (!hideNeck) Body(r, M.neck, spine, {0, 0.56f, 0.008f}, L.skin);
 
     switch (L.top) {
     case Top::Jersey:

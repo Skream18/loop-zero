@@ -169,7 +169,7 @@ public:
 class BoardSpot : public Interactable {
 public:
     Vector3 Anchor() const override { return BoardCentre; }
-    float Reach() const override { return 3.0f; }
+    float Reach() const override { return 2.4f; }
     std::string Prompt(const World& w) const override
     {
         const Prop* held = w.sandbox.Held();
@@ -182,7 +182,7 @@ public:
 class ClockSpot : public Interactable {
 public:
     Vector3 Anchor() const override { return {4.55f, 2.52f, room::MinZ + 0.05f}; }
-    float Reach() const override { return 3.0f; }
+    float Reach() const override { return 2.5f; }   // it's high on the wall
     std::string Prompt(const World& w) const override
     {
         return w.classroom.Clock().IsBroken() ? "" : "Smash the clock";

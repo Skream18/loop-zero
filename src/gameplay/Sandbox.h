@@ -15,7 +15,7 @@
 class Interactable : public SceneObject {
 public:
     virtual Vector3 Anchor() const = 0;                       // where you aim
-    virtual float Reach() const { return 2.3f; }
+    virtual float Reach() const { return 2.0f; }
     virtual std::string Prompt(const World& world) const = 0;  // "" = nothing to do right now
     virtual void Interact(World& world) = 0;
     void Draw(Renderer&) const override {}

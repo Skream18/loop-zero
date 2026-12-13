@@ -54,7 +54,8 @@ const Preset kPresets[] = {
 constexpr int kStartPreset = 7;
 constexpr float kRealSecondsPerGameMinute = 60.0f;   // the loop lasts 10 real minutes
 constexpr float kFastForward = 12.0f;                // holding F
-constexpr float kTalkDistance = 2.6f;
+constexpr float kTalkDistance = 2.0f;   // you have to walk up to people
+constexpr float kNameTagDistance = 3.0f;
 const char* kStudentNames[3] = {"Abdur Rehman", "Fahad Ahmed", "Sami Munir"};
 } // namespace
 
@@ -569,9 +570,8 @@ void Game::Update(float dt)
 
     const bool locked = conversation_ || overlay_ != Overlay::None || w.fadeSeconds > 0.0f;
     if (test_.shotPreset < 0 && !locked && loop_->GetPhase() == LoopManager::Phase::Running) {
-        std::vector<BoundingBox> colliders = classroom_->Colliders();
-        cast_->CollectColliders(colliders);
-        player_->Update(dt, colliders, classroom_->Bounds());
+        // Walk freely between (and through) the benches; only the walls stop you.
+        player_->Update(dt, {}, classroom_->Bounds());
     }
 
     UpdateSound(dt);
@@ -614,7 +614,7 @@ void Game::Draw() const
     s.fastForward = IsKeyDown(KEY_F) && loop_->WorldRuns();
     s.journalUnlocked = journal_->Unlocked();
     s.journalUnread = journal_->HasUnread();
-    const NPC* npc = loop_->WorldRuns() ? cast_->LookedAt(player_->GetCamera(), 7.0f) : nullptr;
+    const NPC* npc = loop_->WorldRuns() ? cast_->LookedAt(player_->GetCamera(), kNameTagDistance) : nullptr;
     if (npc) {
         s.lookName = npc->Name().c_str();
         s.lookRole = npc->Role().c_str();
@@ -679,7 +679,7 @@ void Game::Draw() const
 // ------------------------------------------------------------- milestone 5-7
 void Game::Accuse()
 {
-    NPC* npc = cast_->TalkTarget(player_->GetCamera(), 4.0f);
+    NPC* npc = cast_->TalkTarget(player_->GetCamera(), kTalkDistance);
     if (!npc || npc->Name() == "The Professor" || npc == switcher_->Current()) {
         hud_->Toast("Look at a classmate (up close) to accuse them.");
         return;
