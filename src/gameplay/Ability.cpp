@@ -3,6 +3,7 @@
 #include "actors/Cast.h"
 #include "actors/Professor.h"
 #include "actors/Students.h"
+#include "audio/AudioManager.h"
 #include "gameplay/Reactions.h"
 #include "gameplay/Sandbox.h"
 #include "loop/Journal.h"
@@ -70,6 +71,7 @@ bool TeaRunAbility::Use(World& world, NPC& user)
         return false;
     }
     if (fahad) fahad->CompleteTeaRun();
+    if (world.audio) world.audio->Play(Sfx::DoorCreak, {6.0f, 1.0f, 3.4f}, 0.9f);
     world.fadeSeconds = 2.0f;
     world.loop.Skip(1.0f);
     world.sandbox.Give(MakeSpareMarker());
@@ -86,6 +88,7 @@ bool SwitchboardAbility::Use(World& world, NPC&)
         return false;
     }
     world.wantSwitchMenu = true;
+    if (world.audio) world.audio->PlayUi(Sfx::SwitchClick, 0.6f, 1.2f);
     return true;
 }
 

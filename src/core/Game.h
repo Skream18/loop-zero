@@ -5,6 +5,7 @@
 
 #include "raylib.h"
 
+#include <map>
 #include <memory>
 #include <string>
 #include <utility>
@@ -30,6 +31,7 @@ class World;
 class PowerSet;
 class GlitchDirector;
 class GameMode;
+class AudioManager;
 
 struct TestOptions {
     int shotPreset = -1;      // >= 0: screenshot mode
@@ -71,6 +73,7 @@ private:
     void Wrestle();
     void FallAsleep();
     void Draw() const;
+    void UpdateSound(float dt);
     void ApplyCameraPreset(int index);
     void SetCursorFree(bool free) const;
     void StartEnding(const std::string& title, const std::string& text, bool story);
@@ -92,6 +95,10 @@ private:
     bool drewThisVisit_ = false;
     bool notesDropped_[3] = {false, false, false};
     bool backToMenu_ = false;
+    float stepTimer_ = 0.0f;
+    float squeakTimer_ = 0.0f;
+    float lastDoor_ = 0.0f;
+    std::map<const void*, float> npcSteps_;
     bool ending_ = false;
     bool endingStory_ = false;
     float endingTime_ = 0.0f;
@@ -118,4 +125,5 @@ private:
     std::unique_ptr<PowerSet> powers_;
     std::unique_ptr<GlitchDirector> glitch_;
     std::unique_ptr<GameMode> mode_;
+    std::unique_ptr<AudioManager> audio_;
 };

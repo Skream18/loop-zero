@@ -1,11 +1,14 @@
 #pragma once
-// Builds and draws a stylized human body from simple shapes, using a joint
+// Draws a human body from smooth lofted meshes (see BodyMeshes), using a joint
 // hierarchy (pelvis -> spine -> head / arms, pelvis -> legs). Each joint's
 // matrix is its parent's matrix plus its own rotation: forward kinematics.
 #include "actors/Appearance.h"
+#include "actors/BodyMeshes.h"
 #include "actors/Pose.h"
 #include "core/Renderer.h"
 #include "core/TextureBank.h"
+
+#include <memory>
 
 struct BodyFrames {
     Matrix pelvis, spine, head, hand[2];
@@ -33,5 +36,6 @@ private:
     void DrawItem(Renderer& r, const Matrix& hand, HeldItem item) const;
 
     Appearance look_;
+    std::unique_ptr<BodyMeshes> mesh_;
     const TextureBank& textures_;
 };

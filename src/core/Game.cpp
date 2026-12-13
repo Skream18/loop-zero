@@ -10,6 +10,7 @@
 #include "entities/Player.h"
 #include "gameplay/Ability.h"
 #include "actors/Echo.h"
+#include "audio/AudioManager.h"
 #include "gameplay/CharacterSwitcher.h"
 #include "gameplay/GlitchDirector.h"
 #include "gameplay/Powers.h"
@@ -101,6 +102,10 @@ Game::Game(const TestOptions& options) : test_(options)
     world_->AddListener(puzzles_.get());
     world_->chaos.Set(test_.chaos);
     world_->mode = mode_.get();
+    audio_ = std::make_unique<AudioManager>();
+    world_->audio = audio_.get();
+    world_->AddListener(audio_.get());
+    loop_->AddListener(audio_.get());
     // Testing: pre-set knowledge ("key") or loop flags ("!flag").
     {
         std::string f = test_.flags + ",";
@@ -134,6 +139,7 @@ Game::~Game()
 {
     // Free GPU resources before the window (and its OpenGL context) goes away.
     world_.reset();
+    audio_.reset();
     conversation_.reset();
     sandbox_.reset();
     hud_.reset();
@@ -227,6 +233,11 @@ void Game::UpdateDrawing()
     const bool onBoard = board.RayToBoard(GetMouseRay(GetMousePosition(), player_->GetCamera()), uv);
     if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && onBoard) board.BeginStroke();
     if (IsMouseButtonDown(MOUSE_BUTTON_LEFT) && onBoard) {
+        squeakTimer_ -= GetFrameTime();
+        if (squeakTimer_ <= 0.0f) {   // marker squeaks as you write
+            squeakTimer_ = 0.16f;
+            audio_->Play(Sfx::Squeak, {3.75f, 1.55f, -4.7f}, 0.7f, 0.9f + 0.2f * std::sin(static_cast<float>(GetTime()) * 7.0f));
+        }
         board.AddPoint(uv);
         drewThisVisit_ = true;
     }
@@ -248,6 +259,7 @@ void Game::UpdateSwitchMenu()
     const int keys[4] = {KEY_ONE, KEY_TWO, KEY_THREE, KEY_FOUR};
     for (int i = 0; i < 4; ++i) {
         if (IsKeyPressed(keys[i])) {
+            audio_->PlayUi(Sfx::SwitchClick, 0.9f);
             const bool on = !classroom_->Powered(lines[i]);
             classroom_->SetPower(lines[i], on);
             world_->chaos.Add(on ? 1.0f : 6.0f);
@@ -269,7 +281,10 @@ void Game::UpdateConversation(float dt)
     conversation_->Update(dt, loop_->Clock().Elapsed());
     const int keys[] = {KEY_ONE, KEY_TWO, KEY_THREE, KEY_FOUR, KEY_FIVE};
     for (int i = 0; i < 5; ++i) {
-        if (IsKeyPressed(keys[i])) conversation_->Choose(i);
+        if (IsKeyPressed(keys[i])) {
+            conversation_->Choose(i);
+            audio_->PlayUi(Sfx::UiClick, 0.35f, 1.4f);
+        }
     }
     if ((IsMouseButtonPressed(MOUSE_BUTTON_LEFT) || IsKeyPressed(KEY_SPACE)) && conversation_->Revealing())
         conversation_->SkipReveal();
@@ -395,6 +410,7 @@ void Game::HandleInput(float dt)
     }
     if (IsKeyPressed(KEY_TAB)) SetCursorFree(IsCursorHidden());
     if (journal_->Unlocked() && IsKeyPressed(KEY_J)) {
+        audio_->PlayUi(Sfx::Paper, 0.7f);
         overlay_ = Overlay::Journal;
         journalScroll_ = 0;
         journal_->MarkRead();
@@ -558,6 +574,7 @@ void Game::Update(float dt)
         player_->Update(dt, colliders, classroom_->Bounds());
     }
 
+    UpdateSound(dt);
     lighting_->SetLights(classroom_->Lights());
     lighting_->SetViewPosition(player_->GetEye());
     float freeze = loop_->FreezeAmount();
@@ -739,4 +756,46 @@ void Game::UpdateEnding(float dt)
             quit_ = true;
         }
     }
+}
+
+// ---------------------------------------------------------------------- sound
+void Game::UpdateSound(float dt)
+{
+    AudioManager& a = *audio_;
+    a.SetListener(player_->GetEye(), player_->Forward());
+    const bool runs = loop_->WorldRuns();
+    a.UpdateAmbience(classroom_->FansStopped() ? 0.0f : 0.45f, classroom_->Powered(Power::AC), mode_->Horror(), !runs);
+    if (!runs) return;
+
+    // Mumbles for whoever is talking (louder for the lecture/your conversation, softer for chatter).
+    for (const auto& npc : cast_->All()) {
+        if (!npc->IsVisible() || npc->Possessed()) continue;
+        const Vector3 at = npc->HeadPosition();
+        if (npc->IsSpeaking()) a.Voice(npc->Name(), at, dt, 1.0f);
+        else if (npc->Chattering()) a.Voice(npc->Name(), at, dt, 0.45f);
+        // Their footsteps.
+        if (npc->IsWalking()) {
+            float& t = npcSteps_[npc.get()];
+            t -= dt;
+            if (t <= 0.0f) {
+                t = 0.42f;
+                a.Play(Sfx::Footstep, npc->GetPosition(), 0.6f, 0.85f + 0.1f * std::sin(runTime_ * 13.0f));
+            }
+        }
+    }
+    // Your own footsteps.
+    if (player_->Moving() && !conversation_ && overlay_ == Overlay::None) {
+        stepTimer_ -= dt;
+        if (stepTimer_ <= 0.0f) {
+            const bool run = IsKeyDown(KEY_LEFT_SHIFT);
+            stepTimer_ = run ? 0.3f : 0.45f;
+            a.PlayUi(Sfx::Footstep, run ? 0.55f : 0.4f, 0.9f + 0.2f * std::sin(runTime_ * 17.0f));
+        }
+    } else {
+        stepTimer_ = 0.1f;
+    }
+    // The door creaks as it starts to open.
+    const float door = cast_->DoorOpen();
+    if (door > 0.05f && lastDoor_ <= 0.05f) a.Play(Sfx::DoorCreak, {6.0f, 1.0f, 3.4f}, 0.8f);
+    lastDoor_ = door;
 }

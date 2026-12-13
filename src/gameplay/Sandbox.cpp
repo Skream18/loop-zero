@@ -3,6 +3,7 @@
 #include "actors/Cast.h"
 #include "actors/Professor.h"
 #include "actors/Students.h"
+#include "audio/AudioManager.h"
 #include "core/Transform.h"
 #include "gameplay/CharacterSwitcher.h"
 #include "raymath.h"
@@ -92,6 +93,7 @@ public:
     void Interact(World& w) override
     {
         gone_ = true;
+        if (w.audio) w.audio->PlayUi(Sfx::Paper, 0.8f, 1.2f);
         w.Toast(text_);
         w.Learn(key_, text_);
     }
@@ -124,6 +126,7 @@ public:
             return;
         }
         open_ = true;
+        if (w.audio) w.audio->PlayUi(Sfx::SwitchClick, 0.9f, 0.6f);
         const std::string text = "Inside the drawer: an attendance register. \"OOP, 11:00\" is marked present 4,812 times. "
                                  "A note in the professor's handwriting: \"My last lecture before I retire. If I finish the "
                                  "sentence, it's over. I am not ready.\"";
@@ -150,7 +153,11 @@ public:
     {
         return w.sandbox.Held() ? "" : "Take a sheet and fold a paper plane";
     }
-    void Interact(World& w) override { w.sandbox.Give(MakePaperPlane(Anchor())); }
+    void Interact(World& w) override
+    {
+        w.sandbox.Give(MakePaperPlane(Anchor()));
+        if (w.audio) w.audio->PlayUi(Sfx::Paper, 0.8f);
+    }
     void Draw(Renderer& r) const override
     {
         const Vector3 a = Anchor();
@@ -268,6 +275,7 @@ std::string Prop::Prompt(const World& w) const
 void Prop::Interact(World& w)
 {
     if (CanCarry()) w.sandbox.Hold(this);
+    if (w.audio) w.audio->PlayUi(Sfx::UiClick, 0.5f, 0.8f);
 }
 
 void Prop::Launch(Vector3 from, Vector3 velocity)
@@ -328,6 +336,7 @@ void Prop::Step(float dt, World& w)
     // Floor.
     if (pos_.y <= r) {
         pos_.y = r;
+        if (w.audio && std::fabs(vel_.y) > 0.8f) w.audio->Play(Sfx::MarkerClink, pos_, std::min(1.0f, std::fabs(vel_.y) * 0.15f), 1.3f);
         if (std::fabs(vel_.y) < 1.0f) {
             vel_ = {0, 0, 0};
             flying_ = false;

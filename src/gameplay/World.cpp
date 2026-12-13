@@ -1,5 +1,6 @@
 #include "gameplay/World.h"
 
+#include "audio/AudioManager.h"
 #include "entities/Player.h"
 #include "gameplay/CharacterSwitcher.h"
 #include "loop/Journal.h"
@@ -18,7 +19,9 @@ void World::Toast(const std::string& text) { hud.Toast(text, 4.0f); }
 
 bool World::Learn(const std::string& key, const std::string& journalText)
 {
-    return journal.AddOnce(key, Loop(), Time(), journalText);
+    const bool learned = journal.AddOnce(key, Loop(), Time(), journalText);
+    if (learned && audio) audio->PlayUi(Sfx::Chime, 0.45f);   // a soft ding when you learn something
+    return learned;
 }
 
 bool World::Knows(const std::string& key) const { return journal.Knows(key); }

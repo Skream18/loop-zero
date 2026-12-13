@@ -4,6 +4,7 @@
 #include "actors/NPC.h"
 #include "entities/Player.h"
 #include "gameplay/Ability.h"
+#include "audio/AudioManager.h"
 #include "gameplay/World.h"
 
 std::string CharacterSwitcher::Name() const
@@ -34,6 +35,7 @@ bool CharacterSwitcher::SwitchTo(int index, World& world)
     npc_ = target;
     playable_ = playable;
     npc_->SetPossessed(true);
+    if (world.audio) world.audio->PlayUi(Sfx::FlashRise, 0.35f, 1.8f);
     world.player.Teleport(npc_->GetPosition(), 0.0f);
     world.Toast("You are now " + npc_->Name() + ".");
     return true;

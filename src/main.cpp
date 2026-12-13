@@ -44,6 +44,7 @@ int main(int argc, char** argv)
     InitWindow(1600, 900, "PERIOD ZERO");
     SetExitKey(KEY_NULL);   // Esc is handled by the game (pause menu)
     SetTargetFPS(144);
+    InitAudioDevice();      // all sounds are generated in code (see audio/Synth)
 
     {
         auto menu = std::make_unique<MainMenu>();
@@ -62,6 +63,7 @@ int main(int argc, char** argv)
             if (!again || skipMenu) break;
         }
     }
+    CloseAudioDevice();
     CloseWindow();
     return 0;
 }

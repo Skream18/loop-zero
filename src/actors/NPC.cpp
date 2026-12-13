@@ -30,6 +30,7 @@ void NPC::DriveTo(Vector3 feet, float yawDeg)
 void NPC::Update(float dt)
 {
     time_ += dt;
+    stepped_ = false;
     startle_ -= dt;
     chatter_ -= dt;
     if (possessed_) {
@@ -153,6 +154,7 @@ bool NPC::WalkTowards(Vector3 goal, float speed, float dt, Pose& p)
 
 void NPC::AnimateWalk(Pose& p, float dt, float speedFactor)
 {
+    stepped_ = true;
     walkPhase_ += dt * 7.5f * speedFactor;
     const float s = std::sin(walkPhase_);
     p.pelvisY = Pose::StandingPelvisY - 0.015f * std::fabs(std::cos(walkPhase_));

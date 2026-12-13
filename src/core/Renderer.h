@@ -20,6 +20,7 @@ public:
     Renderer& operator=(const Renderer&) = delete;
 
     void Draw(Shape shape, const Matrix& world, Color tint, const Surface& surface = {});
+    void DrawMesh(const Mesh& mesh, const Matrix& world, Color tint, const Surface& surface = {});
 
 private:
     const MeshLibrary& meshes_;

@@ -19,6 +19,7 @@ class Reactions;
 class CharacterSwitcher;
 class NPC;
 class GameMode;
+class AudioManager;
 
 enum class EventType {
     PowerChanged, ClueDecoded, ClockBroken, Distraction, Chatter, Shove, Wrestle, Throw, HitPerson,
@@ -75,6 +76,7 @@ public:
     std::string lastLecture;         // last thing the professor said (for Sami's notes)
     float xraySeconds = 0.0f;        // Encapsulation power
     GameMode* mode = nullptr;        // the current game mode (Strategy)
+    AudioManager* audio = nullptr;   // sound effects (may be null)
 
     void AddListener(EventListener* l) { listeners_.push_back(l); }
     void Emit(const GameEvent& e);

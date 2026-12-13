@@ -1,6 +1,7 @@
 #include "gameplay/Powers.h"
 
 #include "actors/Cast.h"
+#include "audio/AudioManager.h"
 #include "entities/Player.h"
 #include "gameplay/Sandbox.h"
 #include "loop/LoopManager.h"
@@ -40,6 +41,7 @@ bool LecturePower::TryUse(World& w)
     }
     if (!Use(w)) return false;
     ++used_;
+    if (w.audio) w.audio->PlayUi(Sfx::PowerUp, 0.8f, 0.8f);
     return true;
 }
 

@@ -36,6 +36,8 @@ public:
     void Startle(float seconds) { startle_ = seconds; }     // hit, shoved, wrestled
     void Chatter(float seconds) { chatter_ = seconds; }     // talk to the neighbours
     bool Chattering() const { return chatter_ > 0.0f; }
+    bool IsSpeaking() const { return speaking_; }
+    bool IsWalking() const { return stepped_; }   // moved its legs this frame (footsteps)
 
     // Conversation.
     const DialogueTree& Dialogue() const { return dialogue_; }
@@ -94,6 +96,7 @@ protected:
     float startle_ = 0.0f;
     float chatter_ = 0.0f;
     bool stare_ = false;
+    bool stepped_ = false;
     int trust_ = 0;
     HeldItem leftItem_ = HeldItem::None;
     HeldItem rightItem_ = HeldItem::None;

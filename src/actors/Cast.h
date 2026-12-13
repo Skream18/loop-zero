@@ -32,6 +32,8 @@ public:
 
     // Who is talking right now (from the lecture script). Empty = nobody.
     void SetSpeaker(const std::string& name);
+    // Everyone visible, for sound: who is talking, chattering or walking.
+    const std::vector<std::unique_ptr<NPC>>& All() const { return npcs_; }
     void SetLoopMinute(float minute);
     float DoorOpen() const;
 
