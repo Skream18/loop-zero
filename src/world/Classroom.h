@@ -18,6 +18,7 @@ public:
     const std::vector<BoundingBox>& Colliders() const { return colliders_; }
     BoundingBox Bounds() const;
     void SetClockTime(float minutesSinceMidnight);
+    void SetDoorOpen(float amount);
 
 private:
     void BuildSeating(const TextureBank& textures);
@@ -26,4 +27,5 @@ private:
     std::vector<std::unique_ptr<SceneObject>> objects_;
     std::vector<BoundingBox> colliders_;
     class WallClock* clock_ = nullptr;
+    class Room* room_ = nullptr;
 };

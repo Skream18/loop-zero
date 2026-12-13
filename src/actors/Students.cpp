@@ -2,6 +2,7 @@
 
 #include "raymath.h"
 
+#include <array>
 #include <cmath>
 
 namespace {
@@ -79,6 +80,50 @@ AbdurRehman::AbdurRehman(Vector3 seat, const TextureBank& textures)
 {
     pose_ = target_ = Pose::Seated();
     StartActivity(Listen, 3.0f);
+    BuildDialogue();
+}
+
+void AbdurRehman::BuildDialogue()
+{
+    DialogueTree& t = dialogue_;
+    const int root = t.Add({"Bro. BRO. Did you see sir's face when I asked that? Legendary. Absolutely legendary.", {}});
+    const int kicked = t.Add({"Kicked out? From the best show in the whole university? Never. They'd have to cancel the "
+                              "whole season.", {}});
+    const int plan = t.Add({"Okay watch this. At eleven-oh-eight I'm asking him what time it is. Timing is everything, "
+                            "my friend. Timing. Is. Everything.", {}});
+    const int deja = t.Add({"Deja vu? ...Okay, don't laugh. My phone's been saying eleven-oh-something for, like, "
+                            "forever. I thought it was broken. I restarted it twice.", {}});
+    const int time = t.Add({"Eleven-something. Ask me again in two minutes and it'll still be eleven-something. That's "
+                            "the joke. Get it? ...No? Tough crowd.", {}});
+    const int scared = t.Add({"...Then what is it? Bro, you're scaring me. Fahad! FAHAD. He's being weird. ...Fahad "
+                              "never answers me.", {}});
+    dejaVuNode_ = t.Add({"You again! Listen, I had the weirdest dream. Sir dropped his marker, everything went grey, and "
+                         "then this huge white light. Then I woke up. In class. Which, okay, happens a lot.", {}});
+
+    auto loop2 = [](const DialogueContext& c) { return c.loop >= 2; };
+    t.Edit(root).choices = {
+        Go("You're going to get us kicked out.", kicked),
+        Learn(Go("Haha. Ask him another one.", plan, 1), "abdur-plan",
+              "Abdur plans to ask the professor the time at 11:08. He does it every loop."),
+        If(loop2, Learn(Go("Weird question. Does today feel like it already happened?", deja, 1), "abdur-deja",
+                        "Asked Abdur about deja vu. He says his phone has said 11-something 'forever'.")),
+        End("Later."),
+    };
+    t.Edit(kicked).choices = {End("Fine."), Go("Seriously, what time is it?", time)};
+    t.Edit(plan).choices = {End("Classic.", 1)};
+    t.Edit(time).choices = {End("...Right.")};
+    t.Edit(deja).choices = {
+        Learn(Go("It's not your phone.", scared, 1), "abdur-knows",
+              "Abdur has noticed the time too. He just doesn't understand it yet."),
+        End("Probably just broken."),
+    };
+    t.Edit(scared).choices = {End("Forget I said anything.")};
+    t.Edit(dejaVuNode_).choices = {Go("That wasn't a dream.", scared, 1), End("Weird dream, man.")};
+}
+
+int AbdurRehman::DialogueStart(const DialogueContext& ctx) const
+{
+    return (ctx.loop >= 3 && ctx.Knows("abdur-knows")) ? dejaVuNode_ : 0;
 }
 
 void AbdurRehman::Think(float)
@@ -171,15 +216,115 @@ FahadAhmed::FahadAhmed(Vector3 seat, const TextureBank& textures)
     pose_ = target_ = Pose::Seated();
     blendSpeed_ = 4.0f;    // calm, unhurried movements
     StartActivity(Composed, 4.0f);
+    BuildDialogue();
 }
 
-void FahadAhmed::Think(float)
+void FahadAhmed::BuildDialogue()
 {
+    DialogueTree& t = dialogue_;
+    const int root = t.Add({"Hm?", {}});
+    const int quiet = t.Add({"I talk when there's something worth saying.", {}});
+    const int tea = t.Add({"Every class. Ten, fifteen minutes in. The canteen chai is the only thing in this university "
+                           "that's on time.", {}});
+    const int knew = t.Add({"...He raises an eyebrow. How do you know the minute? Fine. Since you're so observant: the "
+                            "canteen uncle told me it's been eleven o'clock all morning. I thought he was joking.", {}});
+    const int bring = t.Add({"If you're still here when I'm back.", {}});
+    walkingNode_ = t.Add({"Not now. Chai waits for no one.", {}});
+    afterTeaNode_ = t.Add({"Chai's good today. Same as yesterday. Same as... every day, actually.", {}});
+    const int kettle = t.Add({"That he's been pouring from the same kettle since eleven. It never runs out. He laughed. "
+                              "I didn't.", {}});
+
+    t.Edit(root).choices = {
+        Go("Not much of a talker, huh?", quiet),
+        Learn(Go("Going for tea soon?", tea, 1), "fahad-tea-time", "Fahad leaves for chai at about 11:03. Every time."),
+        If([](const DialogueContext& c) { return c.Knows("fahad-tea-time") && c.loop >= 2; },
+           Learn(Go("You'll leave for chai at 11:03. Right after Abdur's joke.", knew, 2), "fahad-canteen",
+                 "Fahad: the canteen uncle says it has been 11 o'clock all morning. It's not just this room.")),
+        End("Nothing."),
+    };
+    t.Edit(quiet).choices = {End("Fair enough.", 1)};
+    t.Edit(tea).choices = {Go("Bring me one.", bring), End("Enjoy.")};
+    t.Edit(knew).choices = {End("He wasn't joking.", 1)};
+    t.Edit(bring).choices = {End("Deal.")};
+    t.Edit(walkingNode_).choices = {End("...Okay.")};
+    t.Edit(afterTeaNode_).choices = {
+        If([](const DialogueContext& c) { return c.Knows("fahad-canteen"); },
+           Learn(Go("What exactly did the canteen uncle say?", kettle, 1), "kettle",
+                 "The canteen kettle never runs out. Whatever is holding this moment, it isn't only this classroom.")),
+        End("Enjoy it."),
+    };
+    t.Edit(kettle).choices = {End("...Thanks, Fahad.")};
+}
+
+int FahadAhmed::DialogueStart(const DialogueContext&) const
+{
+    if (tea_ == Tea::Leaving || tea_ == Tea::Returning) return walkingNode_;
+    if (tea_ == Tea::Back) return afterTeaNode_;
+    return 0;
+}
+
+float FahadAhmed::DoorOpen() const
+{
+    if (!visible_) return 0.0f;
+    const float d = Vector2Distance({position_.x, position_.z}, {6.0f, 3.4f});
+    return Clamp(1.0f - (d - 0.7f) / 0.9f, 0.0f, 1.0f);
+}
+
+// The chai routine: stand up, walk out of the door, come back with tea.
+bool FahadAhmed::TeaRun(float dt)
+{
+    const std::array<Vector3, 4> path{{{4.75f, 0, seat_.z}, {4.75f, 0, 3.4f}, {5.6f, 0, 3.4f}, {6.8f, 0, 3.4f}}};
+
+    if (tea_ == Tea::Waiting && minute_ >= LeaveAt) {
+        tea_ = Tea::Leaving;
+        pathIndex_ = 0;
+    }
+    Pose p = Pose::Standing();
+    p.smile = 0.15f;
+    switch (tea_) {
+    case Tea::Waiting:
+    case Tea::Back:
+        return false;
+    case Tea::Leaving:
+        if (WalkTowards(path[pathIndex_], 0.9f, dt, p) && ++pathIndex_ == path.size()) {
+            tea_ = Tea::Away;
+            visible_ = false;
+        }
+        break;
+    case Tea::Away:
+        if (minute_ >= BackAt) {
+            tea_ = Tea::Returning;
+            visible_ = true;
+            pathIndex_ = path.size() - 1;
+            rightItem_ = HeldItem::TeaCup;
+        }
+        return true;
+    case Tea::Returning: {
+        rightItem_ = HeldItem::TeaCup;
+        const Vector3 goal = (pathIndex_ == static_cast<size_t>(-1)) ? seat_ : path[pathIndex_];
+        if (WalkTowards(goal, 0.8f, dt, p)) {
+            if (pathIndex_ == static_cast<size_t>(-1)) tea_ = Tea::Back;
+            else --pathIndex_;   // wraps to "seat" after index 0
+        }
+        p.arm[1] = {38.0f, 6.0f, 0.0f, 82.0f};   // carefully carrying the cup
+        break;
+    }
+    }
+    target_ = p;
+    return true;
+}
+
+void FahadAhmed::Think(float dt)
+{
+    if (TeaRun(dt)) return;
+    if (tea_ == Tea::Back) TurnTowards(0.0f, dt);
+    const bool hasTea = (tea_ == Tea::Back);
+
     if (ActivityFinished()) {
         const float roll = Random(0.0f, 1.0f);
         if (activity_ != Composed) StartActivity(Composed, Random(5.0f, 9.0f));
         else if (roll < 0.4f) StartActivity(CheckWatch, Random(2.5f, 3.5f));
-        else if (roll < 0.7f) StartActivity(SipTea, Random(3.5f, 4.5f));
+        else if (roll < 0.7f) StartActivity(hasTea ? SipTea : CheckWatch, Random(3.5f, 4.5f));
         else StartActivity(LookAround, Random(4.0f, 6.0f));
     }
 
@@ -233,8 +378,8 @@ void FahadAhmed::Think(float)
 
 void FahadAhmed::DrawProps(Renderer& r) const
 {
-    // His chai cup waits on the writing pad when it isn't in his hand.
-    if (rightItem_ != HeldItem::TeaCup) {
+    // After his tea run, the chai cup waits on the writing pad between sips.
+    if (tea_ == Tea::Back && rightItem_ != HeldItem::TeaCup) {
         const Vector3 c{seat_.x + 0.3f, 0.762f, seat_.z - 0.14f};
         r.Draw(Shape::Cylinder, xf::Compose(c, {0.038f, 0.085f, 0.038f}), {246, 244, 238, 255});
         r.Draw(Shape::Cylinder, xf::Compose({c.x, c.y + 0.08f, c.z}, {0.034f, 0.004f, 0.034f}), {150, 98, 60, 255});
@@ -248,6 +393,47 @@ SamiMunir::SamiMunir(Vector3 seat, const TextureBank& textures)
     pose_ = target_ = Pose::Seated();
     rightItem_ = HeldItem::Pen;
     StartActivity(Write, 5.0f);
+    BuildDialogue();
+}
+
+void SamiMunir::BuildDialogue()
+{
+    DialogueTree& t = dialogue_;
+    const int root = t.Add({"Sorry, I'm trying to get this down. Constructor, encapsulation, inheritance...", {}});
+    const int later = t.Add({"Maybe after class. No offence. Things get lost if I stop writing.", {}});
+    const int notes = t.Add({"Fine, quickly. ...Wait. Who wrote this? 'loop #?' ... 'who holds the ref?' That's my "
+                             "handwriting. I don't remember writing it.", {}});
+    const int topic = t.Add({"Object lifetime. Constructors first, destructors last. He keeps saying the destructor part "
+                             "is the important one. I'm underlining it.", {}});
+    const int bet = t.Add({"References? He hasn't even put the slide up. ...He flips back through his pages, frowning. "
+                           "Okay. If you're right, I'll show you my notes.", {}});
+    wonBetNode_ = t.Add({"You were right. References, exactly when you said. ...How? Here. Look at my notes. Tell me I'm "
+                         "not losing it.", {}});
+
+    t.Edit(root).choices = {
+        If([](const DialogueContext& c) { return c.trust < 1; }, Go("Can I see your notes?", later)),
+        If([](const DialogueContext& c) { return c.trust >= 1; },
+           Learn(Go("Can I see your notes?", notes, 1), "sami-notes",
+                 "Sami's notebook has notes he doesn't remember writing: 'loop #?' and 'who holds the ref?'")),
+        Go("What's the lecture about?", topic, 1),
+        If([](const DialogueContext& c) { return c.loop >= 2 && c.minute < 5.4f; },
+           Learn(Go("Sir is going to start talking about references at 11:05.", bet, 1), "sami-bet",
+                 "Told Sami the lecture reaches references at 11:05. He'll show me his notes if I'm right.")),
+        End("Never mind."),
+    };
+    t.Edit(later).choices = {End("Okay.")};
+    t.Edit(notes).choices = {End("Maybe you've written it before.", 1)};
+    t.Edit(topic).choices = {End("Thanks, Sami.")};
+    t.Edit(bet).choices = {End("Deal.")};
+    t.Edit(wonBetNode_).choices = {
+        Learn(Go("Show me.", notes, 2), "sami-notes",
+              "Sami's notebook has notes he doesn't remember writing: 'loop #?' and 'who holds the ref?'"),
+    };
+}
+
+int SamiMunir::DialogueStart(const DialogueContext& ctx) const
+{
+    return (ctx.Knows("sami-bet") && ctx.minute >= 5.4f) ? wonBetNode_ : 0;
 }
 
 void SamiMunir::Think(float dt)

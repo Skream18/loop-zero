@@ -25,12 +25,6 @@ Appearance ProfessorLook()
     return a;
 }
 
-float ShortestAngle(float from, float to)
-{
-    float d = std::fmod(to - from + 540.0f, 360.0f) - 180.0f;
-    return d;
-}
-
 } // namespace
 
 Professor::Professor(const TextureBank& textures)
@@ -45,6 +39,33 @@ Professor::Professor(const TextureBank& textures)
     rightItem_ = HeldItem::Marker;
     blendSpeed_ = 7.0f;
     StartActivity(WriteOnBoard, route_[0].seconds);
+    BuildDialogue();
+}
+
+void Professor::BuildDialogue()
+{
+    DialogueTree& t = dialogue_;
+    const int root = t.Add({"Yes? Shouldn't you be in your seat? We're in the middle of something.", {}});
+    const int leak = t.Add({"Then the object lives forever. Stuck in memory, the same state, over and over. We call that a "
+                            "leak. Every leak has a cause... and someone has to go and find it.", {}});
+    const int marker = t.Add({"I have not dropped a marker in twenty-two years of teaching. ...He looks at the marker for a "
+                              "long moment. ...Now sit down.", {}});
+    const int destroy = t.Add({"The first sentence? Every object that is created must one day be destroyed. Why do you "
+                               "ask? You look like you've heard it a hundred times.", {}});
+
+    t.Edit(root).choices = {
+        End("Sorry, sir."),
+        Go("Sir, what was the first thing you said today?", destroy),
+        If([](const DialogueContext& c) { return c.Knows("reference"); },
+           Learn(Go("Sir, what happens if nothing ever lets go of a reference?", leak, 1), "prof-leak",
+                 "The professor: \"Every leak has a cause, and someone has to go and find it.\"")),
+        If([](const DialogueContext& c) { return c.loop >= 3; },
+           Learn(Go("Sir... you're going to drop your marker at 11:10.", marker), "prof-marker",
+                 "Warned the professor about the marker. He didn't believe me, but he stared at it for a long time.")),
+    };
+    t.Edit(leak).choices = {End("Thank you, sir.", 1)};
+    t.Edit(marker).choices = {End("...Yes, sir.")};
+    t.Edit(destroy).choices = {End("Just checking.")};
 }
 
 void Professor::CollectColliders(std::vector<BoundingBox>& out) const
@@ -52,41 +73,10 @@ void Professor::CollectColliders(std::vector<BoundingBox>& out) const
     out.push_back({{position_.x - 0.3f, 0, position_.z - 0.3f}, {position_.x + 0.3f, 1.8f, position_.z + 0.3f}});
 }
 
-void Professor::Walk(float dt, Pose& p)
-{
-    const Stop& goal = route_[stop_];
-    Vector3 d = Vector3Subtract(goal.position, position_);
-    d.y = 0;
-    const float dist = Vector3Length(d);
-    if (dist < 0.05f) {
-        walking_ = false;
-        return;
-    }
-    const float speed = 0.95f;
-    const Vector3 step = Vector3Scale(Vector3Normalize(d), std::min(dist, speed * dt));
-    position_ = Vector3Add(position_, step);
-    const float wantYaw = std::atan2(-d.x, -d.z) * RAD2DEG;
-    yawDeg_ += ShortestAngle(yawDeg_, wantYaw) * std::min(1.0f, dt * 6.0f);
-
-    // Walk cycle: legs swing in opposite phase, arms swing against the legs.
-    walkPhase_ += dt * 7.5f;
-    const float s = std::sin(walkPhase_);
-    p.leg[0].hip = 24.0f * s;
-    p.leg[1].hip = -24.0f * s;
-    p.leg[0].knee = -std::max(0.0f, 40.0f * std::sin(walkPhase_ + 1.2f)) - 4.0f;
-    p.leg[1].knee = -std::max(0.0f, -40.0f * std::sin(walkPhase_ + 1.2f)) - 4.0f;
-    p.arm[0].pitch = -16.0f * s;
-    p.arm[1].pitch = 16.0f * s;
-    p.arm[0].elbow = p.arm[1].elbow = 18.0f;
-    p.pelvisY = Pose::StandingPelvisY - 0.015f * std::fabs(std::cos(walkPhase_));
-    p.spinePitch = -3.0f;
-}
-
 void Professor::DropMarker()
 {
     if (dropped_) return;
     dropped_ = true;
-    sinceDrop_ = 0.0f;
     rightItem_ = HeldItem::None;
     const BodyFrames f = body_.Solve(Root(), pose_);
     markerPos_ = Vector3Transform({0, -0.06f, -0.08f}, f.hand[1]);
@@ -107,10 +97,12 @@ void Professor::Think(float dt)
 
     if (dropped_) {
         // The marker tumbles; he freezes mid-gesture, staring at his hand.
-        sinceDrop_ += dt;
         markerVel_.y -= 9.81f * dt;
         markerPos_ = Vector3Add(markerPos_, Vector3Scale(markerVel_, dt));
-        if (markerPos_.y < 0.02f) { markerPos_.y = 0.02f; markerVel_ = Vector3Scale(markerVel_, 0.0f); }
+        if (markerPos_.y < 0.02f) {
+            markerPos_.y = 0.02f;
+            markerVel_ = {0, 0, 0};
+        }
         markerSpin_ += 720.0f * dt;
         p.arm[1] = {55.0f, 20.0f, 0.0f, 50.0f};
         p.headPitch = -25.0f;
@@ -121,14 +113,15 @@ void Professor::Think(float dt)
     }
 
     if (walking_) {
-        Walk(dt, p);
-        if (!walking_) StartActivity(route_[stop_].activity, route_[stop_].seconds);
+        if (WalkTowards(route_[stop_].position, 0.95f, dt, p)) {
+            walking_ = false;
+            StartActivity(route_[stop_].activity, route_[stop_].seconds);
+        }
         target_ = p;
         return;
     }
 
-    const Stop& here = route_[stop_];
-    yawDeg_ += ShortestAngle(yawDeg_, here.faceYawDeg) * std::min(1.0f, dt * 3.0f);
+    TurnTowards(route_[stop_].faceYawDeg, dt, 3.0f);
 
     switch (activity_) {
     case WriteOnBoard:
@@ -141,7 +134,6 @@ void Professor::Think(float dt)
         if (std::fmod(t, 4.5f) > 3.6f) {
             p.headYaw = -60.0f;
             p.torsoYaw = -20.0f;
-            p.mouthOpen = Talk(t);
         }
         break;
     case Explain:
@@ -149,7 +141,6 @@ void Professor::Think(float dt)
         p.arm[1] = {42.0f + std::sin(t * 2.6f + 1.0f) * 18.0f, 16.0f, -10.0f, 78.0f + std::sin(t * 2.0f) * 12.0f};
         p.headYaw = std::sin(t * 0.5f) * 30.0f;
         p.headPitch = -4.0f;
-        p.mouthOpen = Talk(t);
         p.browRaise = 0.2f + std::sin(t * 0.9f) * 0.3f;
         break;
     case CheckLaptop:

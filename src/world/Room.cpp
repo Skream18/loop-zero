@@ -102,11 +102,16 @@ void Room::DrawDoor(Renderer& r) const
 {
     const float z = 3.4f;
     r.Draw(Shape::Cube, xf::Compose({MaxX - 0.03f, 1.1f, z}, {0.06f, 2.2f, 1.12f}), FrameBrown);
-    r.Draw(Shape::Cube, xf::Compose({MaxX - 0.05f, 1.06f, z}, {0.05f, 2.08f, 0.98f}), {150, 104, 70, 255},
-           Surface{&textures_.Wood(), {1, 2}});
-    r.Draw(Shape::Cube, xf::Compose({MaxX - 0.1f, 1.0f, z - 0.38f}, {0.05f, 0.03f, 0.14f}), {180, 180, 175, 255});
+    // The dim corridor you see when the door is open.
+    r.Draw(Shape::Quad, xf::Compose({MaxX - 0.004f, 1.04f, z}, {0.98f, 2.08f, 1}, {0, -90, 0}), {38, 36, 34, 255});
+
+    // The door leaf swings into the room around its hinge.
+    const Matrix hinge = xf::Pose({MaxX - 0.05f, 0.0f, z + 0.49f}, 85.0f * doorOpen_);
+    auto leaf = [&](Vector3 c, Vector3 size) { return MatrixMultiply(xf::Compose(c, size), hinge); };
+    r.Draw(Shape::Cube, leaf({0, 1.06f, -0.49f}, {0.05f, 2.08f, 0.98f}), {150, 104, 70, 255}, Surface{&textures_.Wood(), {1, 2}});
+    r.Draw(Shape::Cube, leaf({-0.05f, 1.0f, -0.87f}, {0.05f, 0.03f, 0.14f}), {180, 180, 175, 255});
     // Small vision panel in the door.
-    r.Draw(Shape::Cube, xf::Compose({MaxX - 0.075f, 1.55f, z + 0.1f}, {0.01f, 0.5f, 0.18f}), {60, 80, 90, 255});
+    r.Draw(Shape::Cube, leaf({-0.025f, 1.55f, -0.39f}, {0.01f, 0.5f, 0.18f}), {60, 80, 90, 255});
 }
 
 void Room::CollectLights(std::vector<PointLight>& out) const

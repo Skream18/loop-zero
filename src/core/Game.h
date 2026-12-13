@@ -17,12 +17,13 @@ class LoopManager;
 class LectureScript;
 class Journal;
 class Hud;
+class Conversation;
 
 class Game : public LoopListener {
 public:
     // shotPreset >= 0: jump to a camera preset, save a screenshot, quit.
     // startMinute: begin the loop this many minutes after 11:00 (testing).
-    explicit Game(int shotPreset = -1, float startMinute = 0.0f, float shotDelay = 2.5f);
+    explicit Game(int shotPreset = -1, float startMinute = 0.0f, float shotDelay = 2.5f, bool autoTalk = false);
     ~Game() override;
     Game(const Game&) = delete;
     Game& operator=(const Game&) = delete;
@@ -38,12 +39,15 @@ private:
     void Update(float dt);
     void UpdateOverlay();
     void UpdateLecture();
+    void UpdateConversation(float dt);
+    void EndConversation();
     void Draw() const;
     void ApplyCameraPreset(int index);
 
     int shotPreset_;
     int frame_ = 0;
     float shotDelay_;
+    bool autoTalk_;
     float runTime_ = 0.0f;
     bool quit_ = false;
     Overlay overlay_ = Overlay::None;
@@ -62,4 +66,5 @@ private:
     std::unique_ptr<LectureScript> script_;
     std::unique_ptr<LoopManager> loop_;
     std::unique_ptr<Hud> hud_;
+    std::unique_ptr<Conversation> conversation_;
 };

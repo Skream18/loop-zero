@@ -10,7 +10,9 @@
 
 Classroom::Classroom(const TextureBank& textures)
 {
-    objects_.push_back(std::make_unique<Room>(textures));
+    auto room = std::make_unique<Room>(textures);
+    room_ = room.get();
+    objects_.push_back(std::move(room));
     BuildSeating(textures);
     BuildFixtures(textures);
 
@@ -102,6 +104,11 @@ std::vector<PointLight> Classroom::Lights() const
 void Classroom::SetClockTime(float minutesSinceMidnight)
 {
     clock_->SetTime(minutesSinceMidnight);
+}
+
+void Classroom::SetDoorOpen(float amount)
+{
+    room_->SetDoorOpen(amount);
 }
 
 BoundingBox Classroom::Bounds() const

@@ -109,15 +109,21 @@ void Hud::Draw(const HudState& s) const
     if (s.fastForward) Text(">> time passing", 30, 92, 18, {255, 220, 150, 255});
 
     // Name tag of whoever you look at.
-    if (s.lookName) {
+    if (s.lookName && !s.inConversation) {
         const float nw = Measure(s.lookName, 26), rw = Measure(s.lookRole, 18);
         const float bw = std::max(nw, rw) + 32;
         DrawRectangleRounded({w / 2 - bw / 2, h / 2 + 36, bw, 62}, 0.3f, 6, {0, 0, 0, 140});
         Text(s.lookName, w / 2 - nw / 2, h / 2 + 40, 26, {255, 236, 190, 255});
         Text(s.lookRole, w / 2 - rw / 2, h / 2 + 70, 18, {215, 215, 215, 255});
+        if (s.canTalk) {
+            const char* talk = "E   Talk";
+            const float tw = Measure(talk, 20);
+            DrawRectangleRounded({w / 2 - tw / 2 - 12, h / 2 + 104, tw + 24, 30}, 0.4f, 6, {255, 220, 150, 200});
+            DrawTextEx(font_, talk, {w / 2 - tw / 2, h / 2 + 108}, 20, 1, {30, 25, 20, 255});
+        }
     }
 
-    if (s.line) DrawSubtitle(*s.line);
+    if (s.line && !s.inConversation) DrawSubtitle(*s.line);
 
     // Journal reminder / toast.
     if (s.journalUnlocked) {
@@ -132,8 +138,8 @@ void Hud::Draw(const HudState& s) const
     }
 
     const char* help = s.journalUnlocked
-        ? "WASD move   Shift run   Hold F let time pass   J journal   N write a note   Esc quit"
-        : "WASD move   Shift run   Mouse look   Hold F let time pass   Tab free mouse   Esc quit";
+        ? "WASD move   E talk   Hold F let time pass   J journal   N write a note   Esc quit"
+        : "WASD move   Shift run   E talk   Hold F let time pass   Tab free mouse   Esc quit";
     Text(help, 20, h - 32, 17, {220, 220, 220, 200});
 }
 
@@ -213,6 +219,43 @@ void Hud::DrawJournal(const Journal& journal, int scroll) const
 
     DrawTextEx(font_, "J / Esc close     Mouse wheel scroll     N write a note", {page.x + 90, page.y + page.height - 34}, 18,
                1, {110, 100, 90, 255});
+}
+
+void Hud::DrawDialogue(const std::string& speaker, const std::string& line, const std::vector<std::string>& choices,
+                       int trust, bool revealing) const
+{
+    const float w = static_cast<float>(GetScreenWidth()), h = static_cast<float>(GetScreenHeight());
+    const float boxW = std::min(1000.0f, w - 80);
+    const std::vector<std::string> lines = Wrap(line, boxW - 60, font_, 25);
+    const float boxH = 70 + lines.size() * 31.0f + (revealing ? 0 : 20 + choices.size() * 36.0f);
+    const Rectangle box{w / 2 - boxW / 2, h - boxH - 30, boxW, boxH};
+    DrawRectangleRounded(box, 0.06f, 8, {12, 12, 16, 215});
+    DrawRectangleRoundedLinesEx(box, 0.06f, 8, 1.5f, {255, 220, 150, 90});
+
+    Text(speaker.c_str(), box.x + 28, box.y + 14, 24, SpeakerColor(speaker));
+    // Trust: small filled / empty pips.
+    const float px = box.x + box.width - 150;
+    Text("trust", px - 52, box.y + 18, 17, {170, 170, 170, 255});
+    for (int i = 0; i < 5; ++i) {
+        const Color c = i < trust ? Color{255, 200, 110, 255} : Color{80, 80, 90, 255};
+        DrawCircle(static_cast<int>(px + i * 24), static_cast<int>(box.y + 28), 7, c);
+    }
+
+    float y = box.y + 52;
+    for (const std::string& l : lines) {
+        Text(l.c_str(), box.x + 30, y, 25, {240, 240, 240, 255});
+        y += 31;
+    }
+    if (revealing) return;
+    y += 14;
+    for (size_t i = 0; i < choices.size(); ++i) {
+        const Rectangle row{box.x + 20, y - 4, box.width - 40, 32};
+        const bool hover = CheckCollisionPointRec(GetMousePosition(), row);
+        if (hover) DrawRectangleRounded(row, 0.3f, 6, {255, 220, 150, 40});
+        Text(TextFormat("%d.", static_cast<int>(i) + 1), box.x + 32, y, 22, {255, 210, 130, 255});
+        Text(choices[i].c_str(), box.x + 64, y, 22, hover ? Color{255, 236, 200, 255} : Color{210, 210, 215, 255});
+        y += 36;
+    }
 }
 
 void Hud::DrawNoteInput(const std::string& text) const

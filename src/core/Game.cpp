@@ -3,6 +3,7 @@
 #include "actors/Cast.h"
 #include "core/LightingSystem.h"
 #include "core/MeshLibrary.h"
+#include "dialogue/Conversation.h"
 #include "core/Renderer.h"
 #include "core/TextureBank.h"
 #include "entities/Player.h"
@@ -10,6 +11,7 @@
 #include "loop/LectureScript.h"
 #include "loop/LoopManager.h"
 #include "raylib.h"
+#include "raymath.h"
 #include "rlgl.h"
 #include "ui/Hud.h"
 #include "world/Classroom.h"
@@ -33,9 +35,11 @@ const Preset kPresets[] = {
 constexpr int kStartPreset = 7;
 constexpr float kRealSecondsPerGameMinute = 60.0f;   // the loop lasts 10 real minutes
 constexpr float kFastForward = 12.0f;                // holding F
+constexpr float kTalkDistance = 2.6f;
 } // namespace
 
-Game::Game(int shotPreset, float startMinute, float shotDelay) : shotPreset_(shotPreset), shotDelay_(shotDelay)
+Game::Game(int shotPreset, float startMinute, float shotDelay, bool autoTalk)
+    : shotPreset_(shotPreset), shotDelay_(shotDelay), autoTalk_(autoTalk)
 {
     SetConfigFlags(FLAG_MSAA_4X_HINT | FLAG_VSYNC_HINT | FLAG_WINDOW_RESIZABLE);
     InitWindow(1600, 900, "PERIOD ZERO");
@@ -73,6 +77,7 @@ Game::Game(int shotPreset, float startMinute, float shotDelay) : shotPreset_(sho
 Game::~Game()
 {
     // Free GPU resources before the window (and its OpenGL context) goes away.
+    conversation_.reset();
     hud_.reset();
     player_.reset();
     cast_.reset();
@@ -165,6 +170,24 @@ void Game::UpdateLecture()
     }
 }
 
+void Game::EndConversation()
+{
+    conversation_.reset();
+    if (shotPreset_ < 0) DisableCursor();
+}
+
+void Game::UpdateConversation(float dt)
+{
+    conversation_->Update(dt, loop_->Clock().Elapsed());
+    const int keys[] = {KEY_ONE, KEY_TWO, KEY_THREE, KEY_FOUR, KEY_FIVE};
+    for (int i = 0; i < 5; ++i) {
+        if (IsKeyPressed(keys[i])) conversation_->Choose(i);
+    }
+    if ((IsMouseButtonPressed(MOUSE_BUTTON_LEFT) || IsKeyPressed(KEY_SPACE)) && conversation_->Revealing())
+        conversation_->SkipReveal();
+    if (IsKeyPressed(KEY_ESCAPE) || conversation_->Finished()) EndConversation();
+}
+
 void Game::Update(float dt)
 {
     hud_->Update(dt);
@@ -173,7 +196,15 @@ void Game::Update(float dt)
         UpdateOverlay();
         return;
     }
-    if (IsKeyPressed(KEY_ESCAPE)) quit_ = true;
+    if (IsKeyPressed(KEY_ESCAPE) && !conversation_) quit_ = true;
+    const bool talkPressed = IsKeyPressed(KEY_E) || (autoTalk_ && frame_ == 20);
+    if (!conversation_ && talkPressed && loop_->GetPhase() == LoopManager::Phase::Running) {
+        if (NPC* npc = cast_->TalkTarget(player_->GetCamera(), kTalkDistance)) {
+            conversation_ = std::make_unique<Conversation>(*npc, *journal_, loop_->Loop(), loop_->Clock().Elapsed());
+            EnableCursor();
+            if (conversation_->Finished()) EndConversation();
+        }
+    }
     if (IsKeyPressed(KEY_TAB)) {
         if (IsCursorHidden()) EnableCursor(); else DisableCursor();
     }
@@ -198,16 +229,22 @@ void Game::Update(float dt)
     const bool fast = IsKeyDown(KEY_F) && shotPreset_ < 0;
     loop_->Update(dt, fast ? kFastForward : 1.0f);
     UpdateLecture();
+    if (conversation_) {
+        if (loop_->WorldRuns()) UpdateConversation(dt);
+        else EndConversation();   // time froze mid-sentence
+    }
 
     // When time is frozen, nothing in the room moves.
     if (loop_->WorldRuns()) {
         const float worldDt = dt * (fast ? kFastForward : 1.0f);
         classroom_->Update(worldDt);
+        cast_->SetLoopMinute(loop_->Clock().Elapsed());
         cast_->Update(worldDt, player_->GetEye());
     }
     classroom_->SetClockTime(loop_->Clock().MinutesSinceMidnight());
+    classroom_->SetDoorOpen(cast_->DoorOpen());
 
-    if (shotPreset_ < 0 && loop_->GetPhase() == LoopManager::Phase::Running) {
+    if (shotPreset_ < 0 && !conversation_ && loop_->GetPhase() == LoopManager::Phase::Running) {
         std::vector<BoundingBox> colliders = classroom_->Colliders();
         cast_->CollectColliders(colliders);
         player_->Update(dt, colliders, classroom_->Bounds());
@@ -248,8 +285,14 @@ void Game::Draw() const
     if (npc) {
         s.lookName = npc->Name().c_str();
         s.lookRole = npc->Role().c_str();
+        s.canTalk = npc->CanTalk() && Vector3Distance(npc->HeadPosition(), player_->GetEye()) < kTalkDistance + 0.3f;
     }
+    s.inConversation = conversation_ != nullptr;
     hud_->Draw(s);
+    if (conversation_) {
+        hud_->DrawDialogue(conversation_->Speaker().Name(), conversation_->VisibleLine(), conversation_->ChoiceTexts(),
+                           conversation_->Speaker().Trust(), conversation_->Revealing());
+    }
     if (overlay_ == Overlay::Journal) hud_->DrawJournal(*journal_, journalScroll_);
     if (overlay_ == Overlay::Note) hud_->DrawNoteInput(note_);
     EndDrawing();

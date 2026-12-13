@@ -73,6 +73,11 @@ bool Journal::AddOnce(const std::string& key, int loop, const std::string& time,
     return true;
 }
 
+bool Journal::Knows(const std::string& key) const
+{
+    return std::find(onceKeys_.begin(), onceKeys_.end(), key) != onceKeys_.end();
+}
+
 void Journal::OnLoopReset(int newLoop)
 {
     ++loopsSurvived_;

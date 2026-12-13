@@ -22,6 +22,11 @@ public:
 
     // Who is talking right now (from the lecture script). Empty = nobody.
     void SetSpeaker(const std::string& name);
+    void SetLoopMinute(float minute);
+    float DoorOpen() const;
+
+    // Someone close enough to talk to, under the crosshair (or nullptr).
+    NPC* TalkTarget(const Camera3D& camera, float maxDistance);
 
     // The character the player is looking at (for the name tag), or nullptr.
     const NPC* LookedAt(const Camera3D& camera, float maxDistance) const;
@@ -36,4 +41,5 @@ private:
     const TextureBank& textures_;
     std::vector<std::unique_ptr<NPC>> npcs_;
     Professor* professor_ = nullptr;
+    class FahadAhmed* fahad_ = nullptr;
 };

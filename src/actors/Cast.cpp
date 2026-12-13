@@ -21,12 +21,33 @@ void Cast::Spawn()
     // Seats: (row, block, seat). Row 0 is the front row, block 1 the middle block.
     npcs_.push_back(std::make_unique<SamiMunir>(room::SeatAnchor(0, 1, 4), textures_));    // front row, of course
     npcs_.push_back(std::make_unique<AbdurRehman>(room::SeatAnchor(1, 1, 2), textures_));
-    npcs_.push_back(std::make_unique<FahadAhmed>(room::SeatAnchor(2, 2, 2), textures_));   // aisle seat, near the door
+    auto fahad = std::make_unique<FahadAhmed>(room::SeatAnchor(2, 2, 2), textures_);   // aisle seat, near the door
+    fahad_ = fahad.get();
+    npcs_.push_back(std::move(fahad));
 }
 
 void Cast::SetSpeaker(const std::string& name)
 {
     for (auto& npc : npcs_) npc->SetSpeaking(npc->Name() == name);
+}
+
+void Cast::SetLoopMinute(float minute)
+{
+    for (auto& npc : npcs_) npc->SetLoopMinute(minute);
+}
+
+float Cast::DoorOpen() const
+{
+    return fahad_->DoorOpen();
+}
+
+NPC* Cast::TalkTarget(const Camera3D& camera, float maxDistance)
+{
+    const NPC* seen = LookedAt(camera, maxDistance);
+    if (!seen || !seen->CanTalk()) return nullptr;
+    for (auto& npc : npcs_)
+        if (npc.get() == seen) return npc.get();
+    return nullptr;
 }
 
 void Cast::OnMarkerDropped(int)
@@ -70,6 +91,7 @@ const NPC* Cast::LookedAt(const Camera3D& camera, float maxDistance) const
     const NPC* best = nullptr;
     float bestDot = 0.97f;   // roughly within 14 degrees of the crosshair
     for (const auto& npc : npcs_) {
+        if (!npc->IsVisible()) continue;
         const Vector3 chest = Vector3Subtract(npc->HeadPosition(), {0, 0.25f, 0});
         const Vector3 to = Vector3Subtract(chest, camera.position);
         const float dist = Vector3Length(to);

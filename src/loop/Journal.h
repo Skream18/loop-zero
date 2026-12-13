@@ -24,6 +24,9 @@ public:
     void Add(int loop, const std::string& time, const std::string& text, bool written = false);
     bool AddOnce(const std::string& key, int loop, const std::string& time, const std::string& text);
 
+    // Facts you have learned (they survive every reset).
+    bool Knows(const std::string& key) const;
+
     // LoopListener
     void OnLoopReset(int newLoop) override;
 

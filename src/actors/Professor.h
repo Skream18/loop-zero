@@ -10,12 +10,14 @@ public:
     explicit Professor(const TextureBank& textures);
 
     void CollectColliders(std::vector<BoundingBox>& out) const override;
+    bool CanTalk() const override { return !dropped_; }
 
     // 11:10: the marker slips out of his hand.
     void DropMarker();
 
 protected:
     void Think(float dt) override;
+    void DrawProps(Renderer& r) const override;
 
 private:
     enum Activity { WriteOnBoard, Explain, CheckLaptop };
@@ -27,11 +29,9 @@ private:
         float seconds;
     };
 
-    void Walk(float dt, Pose& p);
-    void DrawProps(Renderer& r) const override;
+    void BuildDialogue();
 
     bool dropped_ = false;
-    float sinceDrop_ = 0.0f;
     Vector3 markerPos_{};
     Vector3 markerVel_{};
     float markerSpin_ = 0.0f;
@@ -39,5 +39,4 @@ private:
     std::vector<Stop> route_;
     size_t stop_ = 0;
     bool walking_ = false;
-    float walkPhase_ = 0.0f;
 };

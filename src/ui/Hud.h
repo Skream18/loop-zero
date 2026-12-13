@@ -6,6 +6,7 @@
 #include "raylib.h"
 
 #include <string>
+#include <vector>
 
 struct HudState {
     std::string clockText;
@@ -14,6 +15,8 @@ struct HudState {
     const ScriptLine* line = nullptr;
     const char* lookName = nullptr;
     const char* lookRole = nullptr;
+    bool canTalk = false;            // shows "E  Talk" under the name tag
+    bool inConversation = false;
     float freeze = 0.0f;
     float flash = 0.0f;
     bool fastForward = false;
@@ -31,6 +34,8 @@ public:
     void Draw(const HudState& s) const;
     void DrawJournal(const Journal& journal, int scroll) const;
     void DrawNoteInput(const std::string& text) const;
+    void DrawDialogue(const std::string& speaker, const std::string& line, const std::vector<std::string>& choices,
+                      int trust, bool revealing) const;
     void Toast(const std::string& text, float seconds = 3.5f);
     void Update(float dt);
 
