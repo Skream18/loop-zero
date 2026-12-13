@@ -53,11 +53,12 @@ BodyFrames HumanoidBody::Solve(const Matrix& root, const Pose& p) const
     return f;
 }
 
-BodyFrames HumanoidBody::Draw(Renderer& r, const Matrix& root, const Pose& p, HeldItem leftHand, HeldItem rightHand) const
+BodyFrames HumanoidBody::Draw(Renderer& r, const Matrix& root, const Pose& p, HeldItem leftHand, HeldItem rightHand,
+                              bool hideHead) const
 {
     BodyFrames f = Solve(root, p);
     DrawTorso(r, f.pelvis, f.spine);
-    DrawHead(r, f.head, p);
+    if (!hideHead) DrawHead(r, f.head, p);   // hidden when you look out through these eyes
     DrawArm(r, f.spine, p.arm[0], 0, leftHand, f.hand[0]);
     DrawArm(r, f.spine, p.arm[1], 1, rightHand, f.hand[1]);
     DrawLeg(r, f.pelvis, p.leg[0], 0);

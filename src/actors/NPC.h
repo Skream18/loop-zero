@@ -26,6 +26,17 @@ public:
     void SetLoopMinute(float minute) { minute_ = minute; }      // minutes since 11:00
     void SetTalkingToPlayer(bool talking) { talkingToPlayer_ = talking; }
 
+    // Possession: while you control this character, the player drives it.
+    void SetPossessed(bool possessed);
+    bool Possessed() const { return possessed_; }
+    void DriveTo(Vector3 feet, float yawDeg);
+    Vector3 Home() const { return home_; }
+
+    // Reactions.
+    void Startle(float seconds) { startle_ = seconds; }     // hit, shoved, wrestled
+    void Chatter(float seconds) { chatter_ = seconds; }     // talk to the neighbours
+    bool Chattering() const { return chatter_ > 0.0f; }
+
     // Conversation.
     const DialogueTree& Dialogue() const { return dialogue_; }
     virtual int DialogueStart(const DialogueContext& /*ctx*/) const { return 0; }
@@ -47,6 +58,7 @@ protected:
     bool PlayerNear(float distance) const;
     void LookAt(Pose& p, Vector3 worldPoint, float headLimitDeg, float torsoShare) const;
     bool WalkTowards(Vector3 goal, float speed, float dt, Pose& p);   // true once arrived
+    void AnimateWalk(Pose& p, float dt, float speedFactor);
     void TurnTowards(float yawDeg, float dt, float rate = 4.0f);
     float Random(float lo, float hi);
     static float Talk(float t);                      // natural-looking mouth movement
@@ -69,6 +81,13 @@ protected:
     bool speaking_ = false;
     bool talkingToPlayer_ = false;
     bool visible_ = true;
+    bool possessed_ = false;
+    bool returning_ = false;
+    Vector3 home_{};
+    float homeYaw_ = 0.0f;
+    Vector3 lastDriven_{};
+    float startle_ = 0.0f;
+    float chatter_ = 0.0f;
     int trust_ = 0;
     HeldItem leftItem_ = HeldItem::None;
     HeldItem rightItem_ = HeldItem::None;

@@ -1,11 +1,13 @@
 #pragma once
 // The three classmates. Each one overrides Think() with its own personality.
 #include "actors/NPC.h"
+#include "gameplay/Ability.h"
 
 // Abdur Rehman: can't stay quiet. Turns round, chats, interrupts, laughs at his own jokes.
-class AbdurRehman : public NPC {
+class AbdurRehman : public NPC, public Playable {
 public:
     AbdurRehman(Vector3 seat, const TextureBank& textures);
+    AbilityList& Abilities() override { return abilities_; }
     int DialogueStart(const DialogueContext& ctx) const override;
 
 protected:
@@ -13,14 +15,20 @@ protected:
 
 private:
     void BuildDialogue();
+    AbilityList abilities_;
     int dejaVuNode_ = 0;
     enum Activity { Listen, TurnBack, LeanToNeighbour, RaiseHand, LeanBack, Laugh };
 };
 
 // Fahad Ahmed: calm and composed. Arms crossed, checks his watch, lives for tea.
-class FahadAhmed : public NPC {
+class FahadAhmed : public NPC, public Playable {
 public:
     FahadAhmed(Vector3 seat, const TextureBank& textures);
+    AbilityList& Abilities() override { return abilities_; }
+    // Only while he is in the room and not mid-walk.
+    bool CanPossess() const override { return tea_ == Tea::Waiting || tea_ == Tea::Back; }
+    bool HadTea() const { return tea_ == Tea::Back; }
+    void CompleteTeaRun();   // you took him to the canteen yourself
     int DialogueStart(const DialogueContext& ctx) const override;
     bool CanTalk() const override { return visible_; }
 
@@ -40,6 +48,7 @@ private:
     enum class Tea { Waiting, Leaving, Away, Returning, Back };
 
     void BuildDialogue();
+    AbilityList abilities_;
     bool TeaRun(float dt);   // true while the tea run controls him
 
     Vector3 seat_;
@@ -49,9 +58,10 @@ private:
 };
 
 // Sami Munir: always writing notes, looks up at the professor, sometimes asks questions.
-class SamiMunir : public NPC {
+class SamiMunir : public NPC, public Playable {
 public:
     SamiMunir(Vector3 seat, const TextureBank& textures);
+    AbilityList& Abilities() override { return abilities_; }
     int DialogueStart(const DialogueContext& ctx) const override;
 
 protected:
@@ -61,6 +71,7 @@ protected:
 private:
     enum Activity { Write, LookUp, FlipPage, AdjustCap, RaiseHand };
     void BuildDialogue();
+    AbilityList abilities_;
     Vector3 seat_;
     int wonBetNode_ = 0;
     float pageFlip_ = 0.0f;

@@ -16,7 +16,8 @@ public:
     HumanoidBody(const Appearance& look, const TextureBank& textures);
 
     // root = where the character stands and which way it faces.
-    BodyFrames Draw(Renderer& r, const Matrix& root, const Pose& pose, HeldItem leftHand, HeldItem rightHand) const;
+    BodyFrames Draw(Renderer& r, const Matrix& root, const Pose& pose, HeldItem leftHand, HeldItem rightHand,
+                    bool hideHead = false) const;
 
     // Joint positions without drawing (used for looking at people, labels...).
     BodyFrames Solve(const Matrix& root, const Pose& pose) const;

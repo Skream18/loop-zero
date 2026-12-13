@@ -2,9 +2,11 @@
 
 #include "world/RoomSpec.h"
 
+#include <algorithm>
+
 SeatRow::SeatRow(Vector3 position, const std::vector<Fabric>& fabrics, const std::vector<float>& wear,
                  const TextureBank& textures)
-    : PlacedObject(position, 0.0f, textures)
+    : PlacedObject(position, 0.0f, textures), home_(position)
 {
     seats_.reserve(fabrics.size());
     for (size_t i = 0; i < fabrics.size(); ++i) {
@@ -26,6 +28,33 @@ void SeatRow::Draw(Renderer& r) const
         r.Draw(Shape::Cube, Part({legX, 0.17f, 0.05f}, {0.05f, 0.33f, 0.05f}), room::Metal);
         r.Draw(Shape::Cube, Part({legX, 0.012f, 0.05f}, {0.06f, 0.025f, 0.56f}), room::Metal);
     }
+}
+
+void SeatRow::Shove(Vector3 direction)
+{
+    direction.y = 0;
+    const float len = Vector3Length(direction);
+    if (len < 0.001f) return;
+    pending_ = Vector3Add(pending_, Vector3Scale(direction, 0.45f / len));
+    moved_ = true;
+}
+
+void SeatRow::ResetPlace()
+{
+    const Vector3 back = Vector3Subtract(home_, position_);
+    MoveBy(back);
+    for (Seat& s : seats_) s.MoveBy(back);
+    pending_ = {0, 0, 0};
+    moved_ = false;
+}
+
+void SeatRow::Update(float dt)
+{
+    if (Vector3Length(pending_) < 0.001f) return;
+    const Vector3 step = Vector3Scale(pending_, std::min(1.0f, dt * 6.0f));
+    pending_ = Vector3Subtract(pending_, step);
+    MoveBy(step);
+    for (Seat& s : seats_) s.MoveBy(step);
 }
 
 void SeatRow::DrawTransparent(Renderer& r) const

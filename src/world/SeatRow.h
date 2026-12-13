@@ -15,8 +15,18 @@ public:
     void Draw(Renderer& r) const override;
     void DrawTransparent(Renderer& r) const override;
     void CollectColliders(std::vector<BoundingBox>& out) const override;
+    void Update(float dt) override;
+
+    // Abdur can shove a whole bench; it scrapes along the floor.
+    void Shove(Vector3 direction);
+    bool Moved() const { return moved_; }
+    void ResetPlace();
+    Vector3 Centre() const { return {position_.x + Length() / 2, 0, position_.z}; }
 
 private:
+    Vector3 home_{};
+    Vector3 pending_{0, 0, 0};   // distance still to slide
+    bool moved_ = false;
     float Length() const { return Spacing * static_cast<float>(seats_.size() - 1); }
 
     std::vector<Seat> seats_;

@@ -29,14 +29,15 @@ void Player::Update(float dt, const std::vector<BoundingBox>& colliders, const B
     if (IsKeyDown(KEY_A)) move = Vector3Subtract(move, right);
 
     const bool moving = Vector3Length(move) > 0.0f;
+    moving_ = moving;
     if (moving) {
         const float speed = IsKeyDown(KEY_LEFT_SHIFT) ? 4.2f : 2.2f;
         move = Vector3Scale(Vector3Normalize(move), speed * dt);
         // Move one axis at a time so we slide along obstacles instead of sticking.
         const Vector3 tryX{feet_.x + move.x, feet_.y, feet_.z};
-        if (!Blocked(tryX, colliders, room)) feet_ = tryX;
+        if (!Blocked(tryX, feet_, colliders, room)) feet_ = tryX;
         const Vector3 tryZ{feet_.x, feet_.y, feet_.z + move.z};
-        if (!Blocked(tryZ, colliders, room)) feet_ = tryZ;
+        if (!Blocked(tryZ, feet_, colliders, room)) feet_ = tryZ;
         bobTime_ += dt * (IsKeyDown(KEY_LEFT_SHIFT) ? 11.0f : 8.0f);
     }
     RefreshCamera();
@@ -52,15 +53,29 @@ void Player::LookAt(Vector3 eye, Vector3 target)
     camera_.target = target;
 }
 
-bool Player::Blocked(Vector3 feet, const std::vector<BoundingBox>& colliders, const BoundingBox& room) const
+void Player::Teleport(Vector3 feet, float yawDeg)
 {
+    feet_ = {feet.x, 0.0f, feet.z};
+    yaw_ = yawDeg * DEG2RAD;
+    RefreshCamera();
+}
+
+Vector3 Player::Forward() const
+{
+    return Vector3Normalize(Vector3Subtract(camera_.target, camera_.position));
+}
+
+// A box only blocks you if you were not already inside it, so you can
+// always squeeze out of a seat row you started in.
+bool Player::Blocked(Vector3 feet, Vector3 from, const std::vector<BoundingBox>& colliders, const BoundingBox& room) const
+{
+    auto inside = [](Vector3 p, const BoundingBox& b, float r) {
+        return p.x > b.min.x - r && p.x < b.max.x + r && p.z > b.min.z - r && p.z < b.max.z + r;
+    };
     if (feet.x < room.min.x + Radius || feet.x > room.max.x - Radius) return true;
     if (feet.z < room.min.z + Radius || feet.z > room.max.z - Radius) return true;
     for (const BoundingBox& b : colliders) {
-        if (feet.x > b.min.x - Radius && feet.x < b.max.x + Radius &&
-            feet.z > b.min.z - Radius && feet.z < b.max.z + Radius) {
-            return true;
-        }
+        if (inside(feet, b, Radius) && !inside(from, b, Radius)) return true;
     }
     return false;
 }

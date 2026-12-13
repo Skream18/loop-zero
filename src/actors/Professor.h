@@ -15,6 +15,10 @@ public:
     // 11:10: the marker slips out of his hand.
     void DropMarker();
 
+    // Abdur interrupts: he stops and turns to look at someone for a while.
+    void Distract(Vector3 lookAt, float seconds);
+    bool Distracted() const { return distract_ > 0.0f; }
+
 protected:
     void Think(float dt) override;
     void DrawProps(Renderer& r) const override;
@@ -32,6 +36,8 @@ private:
     void BuildDialogue();
 
     bool dropped_ = false;
+    float distract_ = 0.0f;
+    Vector3 distractAt_{};
     Vector3 markerPos_{};
     Vector3 markerVel_{};
     float markerSpin_ = 0.0f;

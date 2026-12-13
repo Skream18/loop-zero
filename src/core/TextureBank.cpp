@@ -79,6 +79,7 @@ TextureBank::~TextureBank()
                          &slide_, &whiteboard_, &clockFace_, &jersey10_, &notebook_}) {
         UnloadTexture(*t);
     }
+    for (auto& kv : labels_) UnloadTexture(kv.second);
     if (ownsUiFont_) UnloadFont(uiFont_);
     if (ownsHandFont_) UnloadFont(handFont_);
 }
@@ -383,4 +384,18 @@ Texture2D TextureBank::MakeNotebookPage()
     }
     EndTextureMode();
     return FromRenderTexture(rt);
+}
+
+const Texture2D& TextureBank::Label(const std::string& text) const
+{
+    auto it = labels_.find(text);
+    if (it != labels_.end()) return it->second;
+    const float size = 64.0f;
+    const Vector2 m = MeasureTextEx(handFont_, text.c_str(), size, 1);
+    RenderTexture2D rt = LoadRenderTexture(static_cast<int>(m.x) + 24, static_cast<int>(m.y) + 12);
+    BeginTextureMode(rt);
+    ClearBackground(BLANK);
+    DrawTextEx(handFont_, text.c_str(), {12, 6}, size, 1, WHITE);
+    EndTextureMode();
+    return labels_.emplace(text, FromRenderTexture(rt)).first->second;
 }

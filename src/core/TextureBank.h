@@ -4,6 +4,9 @@
 // the whiteboard notes and the clock face. Loads once, frees in the destructor.
 #include "raylib.h"
 
+#include <map>
+#include <string>
+
 class TextureBank {
 public:
     TextureBank();
@@ -22,6 +25,9 @@ public:
     const Texture2D& ClockFace() const  { return clockFace_; }
     const Texture2D& Jersey10() const   { return jersey10_; }
     const Texture2D& Notebook() const   { return notebook_; }
+
+    // Handwritten text on a transparent background (made once, then cached).
+    const Texture2D& Label(const std::string& text) const;
 
 private:
     static Texture2D Finish(Image image, bool repeat, bool anisotropic = false);
@@ -46,4 +52,5 @@ private:
 
     Texture2D plaster_{}, fabric_{}, terrazzo_{}, wood_{}, grille_{}, blob_{};
     Texture2D slide_{}, whiteboard_{}, clockFace_{}, jersey10_{}, notebook_{};
+    mutable std::map<std::string, Texture2D> labels_;
 };

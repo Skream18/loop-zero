@@ -8,15 +8,49 @@
 
 NPC::NPC(std::string name, std::string role, const Appearance& look, Vector3 position, float yawDeg,
          const TextureBank& textures, unsigned int seed)
-    : position_(position), yawDeg_(yawDeg), body_(look, textures), textures_(textures),
-      name_(std::move(name)), role_(std::move(role)), rng_(seed)
+    : position_(position), yawDeg_(yawDeg), home_(position), homeYaw_(yawDeg), body_(look, textures),
+      textures_(textures), name_(std::move(name)), role_(std::move(role)), rng_(seed)
 {
+}
+
+void NPC::SetPossessed(bool possessed)
+{
+    if (possessed_ && !possessed) returning_ = true;   // walk back to their seat
+    possessed_ = possessed;
+    lastDriven_ = position_;
+    talkingToPlayer_ = false;
+}
+
+void NPC::DriveTo(Vector3 feet, float yawDeg)
+{
+    position_ = {feet.x, 0.0f, feet.z};
+    yawDeg_ = yawDeg;
 }
 
 void NPC::Update(float dt)
 {
     time_ += dt;
-    if (talkingToPlayer_) {
+    startle_ -= dt;
+    chatter_ -= dt;
+    if (possessed_) {
+        // You are walking around in this body.
+        Pose p = Pose::Standing();
+        const float moved = Vector3Distance(position_, lastDriven_);
+        lastDriven_ = position_;
+        if (dt > 0.0f && moved > 0.0005f) AnimateWalk(p, dt, Clamp(moved / dt / 2.2f, 0.5f, 2.0f));
+        target_ = p;
+    } else if (returning_) {
+        Pose p = Pose::Standing();
+        if (WalkTowards(home_, 1.0f, dt, p)) {
+            position_ = home_;
+            TurnTowards(homeYaw_, dt, 8.0f);
+            if (std::fabs(yawDeg_ - homeYaw_) < 3.0f) {
+                yawDeg_ = homeYaw_;
+                returning_ = false;
+            }
+        }
+        target_ = p;
+    } else if (talkingToPlayer_) {
         // Everything pauses for you: keep the current pose, face you, talk.
         Pose p = target_;
         LookAt(p, playerEye_, 70.0f, 0.4f);
@@ -30,6 +64,21 @@ void NPC::Update(float dt)
             target_.mouthOpen = Talk(time_);
             target_.browRaise = std::max(target_.browRaise, 0.25f);
         }
+        if (chatter_ > 0.0f) {
+            target_.mouthOpen = Talk(time_ * 1.3f + home_.x);
+            target_.torsoYaw = std::sin(time_ * 0.7f + home_.x) * 35.0f;
+            target_.headYaw = std::sin(time_ * 0.9f) * 30.0f;
+            target_.smile = 0.7f;
+            target_.arm[1] = {50.0f + std::sin(time_ * 5.0f) * 20.0f, 15.0f, 0.0f, 80.0f};
+        }
+    }
+    if (startle_ > 0.0f && !possessed_) {
+        // Cartoon flailing.
+        target_.arm[0] = {120.0f + std::sin(time_ * 20.0f) * 40.0f, 40.0f, 0.0f, 40.0f};
+        target_.arm[1] = {120.0f + std::cos(time_ * 19.0f) * 40.0f, 40.0f, 0.0f, 40.0f};
+        target_.headRoll = std::sin(time_ * 15.0f) * 15.0f;
+        target_.browRaise = 1.0f;
+        target_.mouthOpen = 0.8f;
     }
     // Exponential smoothing: frame-rate independent, never overshoots.
     pose_ = Pose::Lerp(pose_, target_, 1.0f - std::exp(-blendSpeed_ * dt));
@@ -38,7 +87,7 @@ void NPC::Update(float dt)
 void NPC::Draw(Renderer& r) const
 {
     if (!visible_) return;
-    body_.Draw(r, Root(), pose_, leftItem_, rightItem_);
+    body_.Draw(r, Root(), pose_, leftItem_, rightItem_, possessed_);
     DrawProps(r);
 }
 
@@ -92,7 +141,13 @@ bool NPC::WalkTowards(Vector3 goal, float speed, float dt, Pose& p)
     position_ = Vector3Add(position_, Vector3Scale(Vector3Normalize(d), std::min(dist, speed * dt)));
     TurnTowards(std::atan2(-d.x, -d.z) * RAD2DEG, dt, 7.0f);
 
-    walkPhase_ += dt * 7.5f * (speed / 0.95f);
+    AnimateWalk(p, dt, speed / 0.95f);
+    return false;
+}
+
+void NPC::AnimateWalk(Pose& p, float dt, float speedFactor)
+{
+    walkPhase_ += dt * 7.5f * speedFactor;
     const float s = std::sin(walkPhase_);
     p.pelvisY = Pose::StandingPelvisY - 0.015f * std::fabs(std::cos(walkPhase_));
     p.pelvisZ = 0.0f;
@@ -102,7 +157,6 @@ bool NPC::WalkTowards(Vector3 goal, float speed, float dt, Pose& p)
     p.arm[0].pitch = -16.0f * s;
     p.arm[1].pitch = 16.0f * s;
     p.arm[0].elbow = p.arm[1].elbow = 18.0f;
-    return false;
 }
 
 float NPC::Random(float lo, float hi)

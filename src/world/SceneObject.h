@@ -12,6 +12,9 @@
 
 #include <vector>
 
+// Circuits on the switchboard by the door.
+enum class Power { Lights, Fans, Projector, AC };
+
 class SceneObject {
 public:
     virtual ~SceneObject() = default;
@@ -21,6 +24,8 @@ public:
     virtual void DrawTransparent(Renderer& /*renderer*/) const {}  // shadows / glass pass
     virtual void CollectColliders(std::vector<BoundingBox>& /*out*/) const {}
     virtual void CollectLights(std::vector<PointLight>& /*out*/) const {}
+    virtual void SetPowered(Power /*line*/, bool /*on*/) {}   // switchboard
+    virtual void SetGlitch(bool /*on*/) {}                  // chaos-meter glitch
 };
 
 class PlacedObject : public SceneObject {
@@ -29,6 +34,7 @@ public:
         : position_(position), yawDeg_(yawDeg), textures_(textures) {}
 
     Vector3 GetPosition() const { return position_; }
+    void MoveBy(Vector3 d) { position_ = Vector3Add(position_, d); }
 
 protected:
     // World matrix for a part given in the object's local space.

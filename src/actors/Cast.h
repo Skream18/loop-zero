@@ -10,6 +10,7 @@
 #include <vector>
 
 class Professor;
+class Playable;
 
 class Cast : public LoopListener {
 public:
@@ -24,6 +25,14 @@ public:
     void SetSpeaker(const std::string& name);
     void SetLoopMinute(float minute);
     float DoorOpen() const;
+
+    Professor& GetProfessor() { return *professor_; }
+    void StartChatter(float seconds);
+    // The three switchable students: 0 Abdur, 1 Fahad, 2 Sami.
+    NPC* PlayableNpc(int index) const;
+    Playable* PlayableAt(int index) const;
+    // Nearest visible student to a point (not counting 'exclude').
+    NPC* NearestStudent(Vector3 point, float maxDistance, const NPC* exclude);
 
     // Someone close enough to talk to, under the crosshair (or nullptr).
     NPC* TalkTarget(const Camera3D& camera, float maxDistance);
@@ -42,4 +51,6 @@ private:
     std::vector<std::unique_ptr<NPC>> npcs_;
     Professor* professor_ = nullptr;
     class FahadAhmed* fahad_ = nullptr;
+    NPC* students_[3] = {nullptr, nullptr, nullptr};
+    Playable* playables_[3] = {nullptr, nullptr, nullptr};
 };

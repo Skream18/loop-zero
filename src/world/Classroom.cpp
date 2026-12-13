@@ -6,6 +6,8 @@
 #include "world/RoomSpec.h"
 #include "world/SeatRow.h"
 
+#include <algorithm>
+#include <cmath>
 #include <random>
 
 Classroom::Classroom(const TextureBank& textures)
@@ -16,7 +18,6 @@ Classroom::Classroom(const TextureBank& textures)
     BuildSeating(textures);
     BuildFixtures(textures);
 
-    for (const auto& obj : objects_) obj->CollectColliders(colliders_);
 }
 
 // Seven rows split into three blocks with aisles, like the photos:
@@ -39,7 +40,9 @@ void Classroom::BuildSeating(const TextureBank& textures)
                 fabrics.push_back(current);
                 wear.push_back(u(rng) * 0.6f);
             }
-            objects_.push_back(std::make_unique<SeatRow>(room::SeatAnchor(row, block, 0), fabrics, wear, textures));
+            auto bench = std::make_unique<SeatRow>(room::SeatAnchor(row, block, 0), fabrics, wear, textures);
+            rows_.push_back(bench.get());
+            objects_.push_back(std::move(bench));
         }
     }
 
@@ -68,8 +71,11 @@ void Classroom::BuildFixtures(const TextureBank& textures)
             objects_.push_back(std::make_unique<LightPanel>(Vector3{x, Height, z}, flicker, textures));
         }
     }
-    objects_.push_back(std::make_unique<CeilingFan>(Vector3{-1.9f, Height, 0.0f}, 55.0f, textures));
-    objects_.push_back(std::make_unique<CeilingFan>(Vector3{2.4f, Height, 0.2f}, 48.0f, textures));
+    auto fanA = std::make_unique<CeilingFan>(Vector3{-1.9f, Height, 0.0f}, 55.0f, textures, "07");
+    auto fanB = std::make_unique<CeilingFan>(Vector3{2.4f, Height, 0.2f}, 48.0f, textures);
+    fans_ = {fanA.get(), fanB.get()};
+    objects_.push_back(std::move(fanA));
+    objects_.push_back(std::move(fanB));
     objects_.push_back(std::make_unique<SmallDetail>(SmallDetail::Kind::FireAlarm, Vector3{-2.6f, Height, -1.2f},
                                                      0.0f, textures));
 
@@ -81,7 +87,71 @@ void Classroom::BuildFixtures(const TextureBank& textures)
 
 void Classroom::Update(float dt)
 {
+    if (glitch_ > 0.0f) {
+        glitch_ -= dt;
+        if (glitch_ <= 0.0f)
+            for (auto& obj : objects_) obj->SetGlitch(false);
+    }
     for (auto& obj : objects_) obj->Update(dt);
+}
+
+std::vector<BoundingBox> Classroom::Colliders() const
+{
+    std::vector<BoundingBox> out;
+    for (const auto& obj : objects_) obj->CollectColliders(out);
+    return out;
+}
+
+void Classroom::OnLoopReset(int)
+{
+    for (Power p : {Power::Lights, Power::Fans, Power::Projector, Power::AC}) SetPower(p, true);
+    for (SeatRow* row : rows_) row->ResetPlace();
+    clock_->Repair();
+    glitch_ = 0.0f;
+    for (auto& obj : objects_) obj->SetGlitch(false);
+}
+
+void Classroom::SetPower(Power line, bool on)
+{
+    power_[static_cast<int>(line)] = on;
+    for (auto& obj : objects_) obj->SetPowered(line, on);
+}
+
+bool Classroom::FansStopped() const
+{
+    for (const CeilingFan* f : fans_)
+        if (!f->Stopped()) return false;
+    return true;
+}
+
+void Classroom::Glitch(float seconds)
+{
+    glitch_ = seconds;
+    for (auto& obj : objects_) obj->SetGlitch(true);
+}
+
+SeatRow* Classroom::NearestRow(Vector3 point, float maxDistance) const
+{
+    SeatRow* best = nullptr;
+    float bestD = maxDistance;
+    for (SeatRow* row : rows_) {
+        std::vector<BoundingBox> box;
+        row->CollectColliders(box);
+        // Distance from the point to the bench's footprint.
+        const float dx = std::max({box[0].min.x - point.x, 0.0f, point.x - box[0].max.x});
+        const float dz = std::max({box[0].min.z - point.z, 0.0f, point.z - box[0].max.z});
+        const float d = std::sqrt(dx * dx + dz * dz);
+        if (d < bestD) {
+            bestD = d;
+            best = row;
+        }
+    }
+    return best;
+}
+
+bool Classroom::RowMoved(int row, int block) const
+{
+    return rows_[static_cast<size_t>(row * 3 + block)]->Moved();
 }
 
 void Classroom::Draw(Renderer& r) const

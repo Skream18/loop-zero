@@ -15,6 +15,8 @@ public:
     void AddListener(LoopListener* listener) { listeners_.push_back(listener); }
     void Update(float dt, float timeSpeed);
     void StartAt(float minute) { clock_.Reset(minute); }
+    void Skip(float minutes) { if (phase_ == Phase::Running) clock_.Skip(minutes); }
+    void Extend(float minutes) { clock_.SetLoopLength(clock_.LoopLength() + minutes); }
 
     Phase GetPhase() const { return phase_; }
     bool WorldRuns() const { return phase_ == Phase::Running || phase_ == Phase::Dropping; }

@@ -18,12 +18,25 @@ class LectureScript;
 class Journal;
 class Hud;
 class Conversation;
+class Sandbox;
+class Reactions;
+class CharacterSwitcher;
+class PuzzleManager;
+class World;
+
+struct TestOptions {
+    int shotPreset = -1;      // >= 0: screenshot mode
+    float startMinute = 0.0f;
+    float shotDelay = 2.5f;
+    bool autoTalk = false;
+    int possess = -1;         // switch into this student at the start
+    float chaos = 0.0f;
+    std::string power;        // e.g. "fp" = fans and projector off
+};
 
 class Game : public LoopListener {
 public:
-    // shotPreset >= 0: jump to a camera preset, save a screenshot, quit.
-    // startMinute: begin the loop this many minutes after 11:00 (testing).
-    explicit Game(int shotPreset = -1, float startMinute = 0.0f, float shotDelay = 2.5f, bool autoTalk = false);
+    explicit Game(const TestOptions& options);
     ~Game() override;
     Game(const Game&) = delete;
     Game& operator=(const Game&) = delete;
@@ -34,26 +47,34 @@ public:
     void OnLoopReset(int newLoop) override;
 
 private:
-    enum class Overlay { None, Journal, Note };
+    enum class Overlay { None, Journal, Note, Drawing, Switches };
 
     void Update(float dt);
+    void HandleInput(float dt);
     void UpdateOverlay();
+    void UpdateDrawing();
+    void UpdateSwitchMenu();
     void UpdateLecture();
     void UpdateConversation(float dt);
     void EndConversation();
+    void Wrestle();
+    void FallAsleep();
     void Draw() const;
     void ApplyCameraPreset(int index);
+    void SetCursorFree(bool free) const;
 
-    int shotPreset_;
+    TestOptions test_;
     int frame_ = 0;
-    float shotDelay_;
-    bool autoTalk_;
     float runTime_ = 0.0f;
     bool quit_ = false;
     Overlay overlay_ = Overlay::None;
     std::string note_;
     int journalScroll_ = 0;
     int lastLineIndex_ = -1;
+    float sleepHold_ = 0.0f;
+    bool oldInkRemarked_ = false;
+    bool drewThisVisit_ = false;
+    bool notesDropped_[3] = {false, false, false};
 
     std::unique_ptr<MeshLibrary> meshes_;
     std::unique_ptr<LightingSystem> lighting_;
@@ -67,4 +88,9 @@ private:
     std::unique_ptr<LoopManager> loop_;
     std::unique_ptr<Hud> hud_;
     std::unique_ptr<Conversation> conversation_;
+    std::unique_ptr<Sandbox> sandbox_;
+    std::unique_ptr<Reactions> reactions_;
+    std::unique_ptr<CharacterSwitcher> switcher_;
+    std::unique_ptr<PuzzleManager> puzzles_;
+    std::unique_ptr<World> world_;
 };

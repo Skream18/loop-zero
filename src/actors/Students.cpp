@@ -81,6 +81,9 @@ AbdurRehman::AbdurRehman(Vector3 seat, const TextureBank& textures)
     pose_ = target_ = Pose::Seated();
     StartActivity(Listen, 3.0f);
     BuildDialogue();
+    abilities_.push_back(std::make_unique<DistractAbility>());
+    abilities_.push_back(std::make_unique<ChatterAbility>());
+    abilities_.push_back(std::make_unique<ShoveAbility>());
 }
 
 void AbdurRehman::BuildDialogue()
@@ -217,6 +220,9 @@ FahadAhmed::FahadAhmed(Vector3 seat, const TextureBank& textures)
     blendSpeed_ = 4.0f;    // calm, unhurried movements
     StartActivity(Composed, 4.0f);
     BuildDialogue();
+    abilities_.push_back(std::make_unique<TeaRunAbility>());
+    abilities_.push_back(std::make_unique<SwitchboardAbility>());
+    abilities_.push_back(std::make_unique<TimeCheckAbility>());
 }
 
 void FahadAhmed::BuildDialogue()
@@ -261,6 +267,12 @@ int FahadAhmed::DialogueStart(const DialogueContext&) const
     if (tea_ == Tea::Leaving || tea_ == Tea::Returning) return walkingNode_;
     if (tea_ == Tea::Back) return afterTeaNode_;
     return 0;
+}
+
+void FahadAhmed::CompleteTeaRun()
+{
+    tea_ = Tea::Back;
+    visible_ = true;
 }
 
 float FahadAhmed::DoorOpen() const
@@ -394,6 +406,9 @@ SamiMunir::SamiMunir(Vector3 seat, const TextureBank& textures)
     rightItem_ = HeldItem::Pen;
     StartActivity(Write, 5.0f);
     BuildDialogue();
+    abilities_.push_back(std::make_unique<NotesAbility>());
+    abilities_.push_back(std::make_unique<DecodeAbility>());
+    abilities_.push_back(std::make_unique<AskQuestionAbility>());
 }
 
 void SamiMunir::BuildDialogue()

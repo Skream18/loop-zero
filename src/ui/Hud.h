@@ -8,6 +8,12 @@
 #include <string>
 #include <vector>
 
+struct AbilityView {
+    std::string key;
+    std::string name;
+    float cooldown = 0.0f;   // 0 ready .. 1 just used
+};
+
 struct HudState {
     std::string clockText;
     int loop = 1;
@@ -22,6 +28,16 @@ struct HudState {
     bool fastForward = false;
     bool journalUnlocked = false;
     bool journalUnread = false;
+    // Milestone 3b / 4
+    float chaos = 0.0f;
+    bool glitch = false;
+    std::string character = "You";
+    std::vector<AbilityView> abilities;
+    std::string prompt;               // "E  ..." for the thing you look at
+    std::string held;                 // what is in your hand
+    float fade = 0.0f;                // black fade 0..1
+    float sleep = 0.0f;               // holding G 0..1
+    int puzzlesSolved = 0, puzzlesTotal = 0;
 };
 
 class Hud {
@@ -34,6 +50,8 @@ public:
     void Draw(const HudState& s) const;
     void DrawJournal(const Journal& journal, int scroll) const;
     void DrawNoteInput(const std::string& text) const;
+    void DrawSwitchMenu(const bool power[4]) const;
+    void DrawDrawingHint() const;
     void DrawDialogue(const std::string& speaker, const std::string& line, const std::vector<std::string>& choices,
                       int trust, bool revealing) const;
     void Toast(const std::string& text, float seconds = 3.5f);

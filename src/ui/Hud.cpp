@@ -106,7 +106,57 @@ void Hud::Draw(const HudState& s) const
     DrawRectangle(14, 82, 300, 4, {0, 0, 0, 120});
     DrawRectangle(14, 82, static_cast<int>(300 * progress), 4,
                   progress > 0.9f ? Color{230, 90, 70, 255} : Color{240, 210, 150, 255});
-    if (s.fastForward) Text(">> time passing", 30, 92, 18, {255, 220, 150, 255});
+    if (s.fastForward) Text(">> time passing", 30, 142, 18, {255, 220, 150, 255});
+
+    // Chaos meter under the clock.
+    DrawRectangleRounded({14, 92, 300, 22}, 0.4f, 6, {0, 0, 0, 120});
+    const float c = std::clamp(s.chaos / 100.0f, 0.0f, 1.0f);
+    const Color chaosCol = s.glitch ? Color{255, 60, 200, 255} : (c > 0.75f ? Color{240, 80, 60, 255} : Color{240, 170, 70, 255});
+    DrawRectangleRounded({16, 94, 296 * c, 18}, 0.4f, 6, chaosCol);
+    Text(s.glitch ? "CHAOS  -  THE ROOM IS GLITCHING" : "CHAOS", 24, 94, 16, {255, 255, 255, 230});
+    if (s.puzzlesTotal > 0)
+        Text(TextFormat("Puzzles solved: %d / %d", s.puzzlesSolved, s.puzzlesTotal), 24, 118, 17, {200, 220, 160, 255});
+
+    // Who you are, how to switch, and your abilities (bottom-right).
+    {
+        const char* names[4] = {"0  You", "1  Abdur", "2  Fahad", "3  Sami"};
+        const char* full[4] = {"You", "Abdur Rehman", "Fahad Ahmed", "Sami Munir"};
+        float x = w - 470;
+        const float y = h - 120;
+        DrawRectangleRounded({x - 14, y - 10, 470, s.abilities.empty() ? 46.0f : 100.0f}, 0.15f, 6, {0, 0, 0, 130});
+        for (int i = 0; i < 4; ++i) {
+            const bool active = s.character == full[i];
+            const float tw = Measure(names[i], 19);
+            if (active) DrawRectangleRounded({x - 6, y - 4, tw + 12, 28}, 0.4f, 6, {255, 220, 150, 220});
+            Text(names[i], x, y, 19, active ? Color{30, 25, 20, 255} : Color{220, 220, 220, 230});
+            x += tw + 30;
+        }
+        float ax = w - 470;
+        for (const AbilityView& a : s.abilities) {
+            const std::string label = a.key + "  " + a.name;
+            const float tw = Measure(label.c_str(), 18);
+            const Rectangle chip{ax - 6, y + 36, tw + 12, 30};
+            DrawRectangleRounded(chip, 0.4f, 6, {60, 60, 70, 220});
+            if (a.cooldown > 0.0f)
+                DrawRectangleRounded({chip.x, chip.y, chip.width * a.cooldown, chip.height}, 0.4f, 6, {30, 30, 34, 240});
+            Text(label.c_str(), ax, y + 41, 18, a.cooldown > 0.0f ? Color{140, 140, 140, 255} : Color{255, 230, 180, 255});
+            ax += tw + 22;
+        }
+    }
+
+    // What's in your hand, and what you can do with what you look at.
+    if (!s.held.empty()) Text(("Holding: " + s.held + "   (click throw, Q drop)").c_str(), w / 2 - 170, h - 120, 18, {230, 230, 230, 220});
+    if (!s.prompt.empty() && !s.lookName && !s.inConversation) {
+        const std::string p = "E   " + s.prompt;
+        const float tw = Measure(p.c_str(), 20);
+        DrawRectangleRounded({w / 2 - tw / 2 - 12, h / 2 + 40, tw + 24, 32}, 0.4f, 6, {255, 220, 150, 200});
+        DrawTextEx(font_, p.c_str(), {w / 2 - tw / 2, h / 2 + 45}, 20, 1, {30, 25, 20, 255});
+    }
+    if (s.sleep > 0.0f) {
+        DrawRectangleRounded({w / 2 - 100, h / 2 + 90, 200, 10}, 0.5f, 6, {0, 0, 0, 150});
+        DrawRectangleRounded({w / 2 - 100, h / 2 + 90, 200 * s.sleep, 10}, 0.5f, 6, {170, 190, 255, 230});
+        Text("falling asleep...", w / 2 - 60, h / 2 + 104, 17, {200, 210, 255, 230});
+    }
 
     // Name tag of whoever you look at.
     if (s.lookName && !s.inConversation) {
@@ -138,8 +188,8 @@ void Hud::Draw(const HudState& s) const
     }
 
     const char* help = s.journalUnlocked
-        ? "WASD move   E talk   Hold F let time pass   J journal   N write a note   Esc quit"
-        : "WASD move   Shift run   E talk   Hold F let time pass   Tab free mouse   Esc quit";
+        ? "WASD move  E use/talk  Z X C abilities  R wrestle  Hold G sleep  Hold F time  J journal  N note  Esc quit"
+        : "WASD move  E use/talk  Z X C abilities  R wrestle  Hold G sleep  Hold F let time pass  Esc quit";
     Text(help, 20, h - 32, 17, {220, 220, 220, 200});
 }
 
@@ -174,6 +224,14 @@ void Hud::DrawEffects(const HudState& s) const
         const char* t = "11:10";
         const float tw = Measure(t, 90);
         Text(t, w / 2.0f - tw / 2, h * 0.18f, 90, {255, 255, 255, static_cast<unsigned char>(90 * s.freeze)});
+    }
+    if (s.fade > 0.0f) DrawRectangle(0, 0, w, h, {0, 0, 0, static_cast<unsigned char>(255 * std::min(1.0f, s.fade))});
+    if (s.glitch) {
+        // Torn colour bands.
+        for (int i = 0; i < 6; ++i) {
+            const int y = static_cast<int>(std::fmod(GetTime() * 900.0 + i * 173.0, static_cast<double>(h)));
+            DrawRectangle(0, y, w, 6 + i * 2, {static_cast<unsigned char>(i % 2 ? 255 : 40), 40, 255, 40});
+        }
     }
     if (s.flash > 0.0f) {
         DrawRectangle(0, 0, w, h, {255, 252, 244, static_cast<unsigned char>(255 * std::min(1.0f, s.flash))});
@@ -256,6 +314,31 @@ void Hud::DrawDialogue(const std::string& speaker, const std::string& line, cons
         Text(choices[i].c_str(), box.x + 64, y, 22, hover ? Color{255, 236, 200, 255} : Color{210, 210, 215, 255});
         y += 36;
     }
+}
+
+void Hud::DrawSwitchMenu(const bool power[4]) const
+{
+    const float w = static_cast<float>(GetScreenWidth()), h = static_cast<float>(GetScreenHeight());
+    const Rectangle box{w / 2 - 230, h / 2 - 140, 460, 270};
+    DrawRectangleRounded(box, 0.08f, 6, {20, 20, 24, 230});
+    Text("Switchboard", box.x + 24, box.y + 16, 26, {255, 220, 150, 255});
+    const char* names[4] = {"Lights", "Ceiling fans", "Projector", "Air conditioning"};
+    for (int i = 0; i < 4; ++i) {
+        const float y = box.y + 66 + i * 42.0f;
+        Text(TextFormat("%d   %s", i + 1, names[i]), box.x + 30, y, 22, WHITE);
+        DrawRectangleRounded({box.x + 330, y, 90, 28}, 0.5f, 6, power[i] ? Color{70, 170, 90, 255} : Color{120, 50, 50, 255});
+        Text(power[i] ? "ON" : "OFF", box.x + 358, y + 3, 20, WHITE);
+    }
+    Text("1-4 flip a switch     X / Esc close", box.x + 24, box.y + 236, 17, {170, 170, 170, 255});
+}
+
+void Hud::DrawDrawingHint() const
+{
+    const float w = static_cast<float>(GetScreenWidth());
+    const char* t = "Drawing on the board:  hold left mouse to write     E / Esc to stop";
+    const float tw = Measure(t, 20);
+    DrawRectangleRounded({w / 2 - tw / 2 - 16, 100, tw + 32, 36}, 0.4f, 6, {0, 0, 0, 170});
+    Text(t, w / 2 - tw / 2, 107, 20, {255, 230, 180, 255});
 }
 
 void Hud::DrawNoteInput(const std::string& text) const

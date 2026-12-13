@@ -83,6 +83,12 @@ void Professor::DropMarker()
     markerVel_ = {0.25f, 0.9f, 0.35f};
 }
 
+void Professor::Distract(Vector3 lookAt, float seconds)
+{
+    distract_ = seconds;
+    distractAt_ = lookAt;
+}
+
 void Professor::DrawProps(Renderer& r) const
 {
     if (!dropped_) return;
@@ -108,6 +114,18 @@ void Professor::Think(float dt)
         p.headPitch = -25.0f;
         p.browRaise = 1.0f;
         p.mouthOpen = 0.5f;
+        target_ = p;
+        return;
+    }
+
+    if (distract_ > 0.0f) {
+        // Hands on hips, facing whoever interrupted him.
+        distract_ -= dt;
+        const Vector3 d = Vector3Subtract(distractAt_, position_);
+        TurnTowards(std::atan2(-d.x, -d.z) * RAD2DEG, dt, 3.0f);
+        p.arm[0] = p.arm[1] = {20.0f, 40.0f, 0.0f, 100.0f};
+        LookAt(p, distractAt_, 50.0f, 0.2f);
+        p.browRaise = -0.4f;
         target_ = p;
         return;
     }

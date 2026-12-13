@@ -2,6 +2,7 @@
 
 #include "world/RoomSpec.h"
 
+#include <algorithm>
 #include <cmath>
 #include <ctime>
 
@@ -12,10 +13,15 @@ LightPanel::LightPanel(Vector3 position, bool flickers, const TextureBank& textu
 void LightPanel::Update(float dt)
 {
     time_ += dt;
+    level_ = powered_ ? 1.0f : 0.0f;
+    if (!powered_) return;
+    if (glitch_) {   // the room is breaking: every panel stutters
+        level_ = (std::sin(time_ * 37.0f + position_.x * 3.0f) * std::sin(time_ * 11.0f + position_.z) > 0.1f) ? 1.0f : 0.1f;
+        return;
+    }
     if (!flickers_) return;
     // Mostly steady, with a short stutter every few seconds.
     const float cycle = std::fmod(time_, 6.5f);
-    level_ = 1.0f;
     if (cycle > 5.6f) level_ = (std::sin(time_ * 60.0f) > 0.2f) ? 0.35f : 1.0f;
 }
 
@@ -23,22 +29,26 @@ void LightPanel::Draw(Renderer& r) const
 {
     r.Draw(Shape::Cube, Part({0, -0.012f, 0}, {0.64f, 0.024f, 0.64f}), room::TrimWhite);
     r.Draw(Shape::Quad, Part({0, -0.026f, 0}, {0.58f, 0.58f, 1}, {90, 0, 0}), {255, 249, 236, 255},
-           Surface{nullptr, {1, 1}, 1.0f, 2.6f * level_});
+           Surface{nullptr, {1, 1}, level_ > 0.0f ? 1.0f : 0.0f, 0.2f + 2.4f * level_});
 }
 
 void LightPanel::CollectLights(std::vector<PointLight>& out) const
 {
+    if (level_ <= 0.0f) return;
     const float k = 2.4f * level_;
     out.push_back({{position_.x, position_.y - 0.25f, position_.z}, {1.0f * k, 0.90f * k, 0.74f * k}});
 }
 
 // ------------------------------------------------------------------ CeilingFan
-CeilingFan::CeilingFan(Vector3 position, float rpm, const TextureBank& textures)
-    : PlacedObject(position, 0.0f, textures), degreesPerSecond_(rpm * 6.0f) {}
+CeilingFan::CeilingFan(Vector3 position, float rpm, const TextureBank& textures, const char* bladeMark)
+    : PlacedObject(position, 0.0f, textures), bladeMark_(bladeMark), speed_(rpm * 6.0f), degreesPerSecond_(rpm * 6.0f) {}
 
 void CeilingFan::Update(float dt)
 {
-    angle_ = std::fmod(angle_ + degreesPerSecond_ * dt, 360.0f);
+    // Spins up / slowly coasts down when switched.
+    const float goal = powered_ ? degreesPerSecond_ : 0.0f;
+    speed_ += (goal - speed_) * std::min(1.0f, dt * (powered_ ? 0.8f : 0.45f));
+    angle_ = std::fmod(angle_ + speed_ * dt, 360.0f);
 }
 
 void CeilingFan::Draw(Renderer& r) const
@@ -56,6 +66,11 @@ void CeilingFan::Draw(Renderer& r) const
         const float rad = a * DEG2RAD;
         r.Draw(Shape::Cube, Part({std::cos(rad) * 0.5f, -0.43f, -std::sin(rad) * 0.5f}, {0.72f, 0.008f, 0.12f}, {0, a, 4}),
                white);
+        // Writing under the first blade: a blur while spinning, readable when stopped.
+        if (i == 0 && bladeMark_ && speed_ < 60.0f) {
+            r.Draw(Shape::Quad, Part({std::cos(rad) * 0.6f, -0.44f, -std::sin(rad) * 0.6f}, {0.34f, 0.14f, 1}, {90, a, 0}),
+                   {200, 20, 20, 255}, Surface{&textures_.Label(bladeMark_), {1, 1}, 0.6f, 1.0f});
+        }
     }
 }
 
@@ -70,6 +85,8 @@ void AirConditioner::Draw(Renderer& r) const
     r.Draw(Shape::Cube, Part({0, 0.03f, 0.236f}, {0.94f, 0.2f, 0.01f}), {242, 240, 232, 255});
     r.Draw(Shape::Cube, Part({0, -0.115f, 0.2f}, {0.86f, 0.04f, 0.07f}, {-30, 0, 0}), {120, 118, 112, 255});
     r.Draw(Shape::Cube, Part({0.36f, 0.08f, 0.242f}, {0.08f, 0.02f, 0.004f}), {150, 160, 170, 255});
+    r.Draw(Shape::Sphere, Part({0.42f, 0.08f, 0.243f}, {0.006f, 0.006f, 0.003f}),
+           powered_ ? Color{60, 230, 90, 255} : Color{60, 60, 60, 255}, Surface{nullptr, {1, 1}, powered_ ? 1.0f : 0.0f, 1.5f});
     // Drain pipe running down the wall.
     r.Draw(Shape::Cylinder, Part({-0.44f, -0.45f, 0.03f}, {0.014f, 0.3f, 0.014f}), body);
 }
@@ -90,8 +107,9 @@ void WallClock::SetTime(float minutesSinceMidnight)
     hours_ = std::fmod(minutesSinceMidnight / 60.0f, 12.0f);
 }
 
-void WallClock::Update(float)
+void WallClock::Update(float dt)
 {
+    spin_ += dt * 900.0f;
     if (external_) return;
     const std::time_t now = std::time(nullptr);
     std::tm local{};
@@ -120,6 +138,14 @@ void WallClock::Draw(Renderer& r) const
     // Rim (a short cylinder lying on its side) + printed face.
     r.Draw(Shape::Cylinder, Part({0, 0, 0}, {0.29f, 0.05f, 0.29f}, {90, 0, 0}), {74, 44, 30, 255});
     r.Draw(Shape::Quad, Part({0, 0, 0.051f}, {0.5f, 0.5f, 1}), WHITE, Surface{&textures_.ClockFace()});
+    if (broken_) {
+        // Smashed: cracked glass, hands spinning out of control.
+        for (int i = 0; i < 6; ++i)
+            r.Draw(Shape::Cube, Part({0.02f, 0.01f, 0.07f}, {0.004f, 0.4f, 0.002f}, {0, 0, 20.0f + 31.0f * i}), {60, 60, 60, 255});
+        DrawHand(r, spin_ * 0.3f, 0.15f, 0.018f, 0.056f, {20, 20, 20, 255});
+        DrawHand(r, -spin_, 0.22f, 0.012f, 0.062f, {20, 20, 20, 255});
+        return;
+    }
     DrawHand(r, hours_ * 30.0f, 0.15f, 0.018f, 0.056f, {20, 20, 20, 255});
     DrawHand(r, minutes_ * 6.0f, 0.22f, 0.012f, 0.062f, {20, 20, 20, 255});
     DrawHand(r, seconds_ * 6.0f, 0.23f, 0.004f, 0.068f, {190, 30, 30, 255});
@@ -135,14 +161,21 @@ void ProjectorScreen::Draw(Renderer& r) const
     // Roller housing at the top, bottom weight bar, and the dark screen border.
     r.Draw(Shape::Cube, Part({0, h / 2 + 0.12f, 0.08f}, {w + 0.35f, 0.12f, 0.13f}), {236, 236, 234, 255});
     r.Draw(Shape::Quad, Part({0, 0.06f, 0.02f}, {w + 0.06f, h + 0.18f, 1}), {40, 40, 42, 255});
-    r.Draw(Shape::Quad, Part({0, 0.0f, 0.025f}, {w, h, 1}), WHITE,
-           Surface{&textures_.Slide(), {1, 1}, 0.85f, 1.15f});
+    if (powered_) {
+        r.Draw(Shape::Quad, Part({0, 0.0f, 0.025f}, {w, h, 1}), WHITE, Surface{&textures_.Slide(), {1, 1}, 0.85f, 1.15f});
+    } else {
+        // Projector off: a plain screen... with faint writing nobody noticed before.
+        r.Draw(Shape::Quad, Part({0, 0.0f, 0.025f}, {w, h, 1}), {205, 205, 200, 255});
+        r.Draw(Shape::Quad, Part({0.2f, -0.1f, 0.027f}, {1.9f, 0.32f, 1}, {0, 0, -3}), {120, 110, 110, 150},
+               Surface{&textures_.Label("IT WATCHES FROM THE WALL")});
+    }
     r.Draw(Shape::Cube, Part({0, -h / 2 - 0.03f, 0.03f}, {w + 0.08f, 0.04f, 0.03f}), {70, 70, 72, 255});
 }
 
 void ProjectorScreen::CollectLights(std::vector<PointLight>& out) const
 {
     // Soft bluish spill from the bright slide.
+    if (!powered_) return;
     out.push_back({ToWorld({0, 0, 0.9f}), {0.22f, 0.26f, 0.34f}});
 }
 
