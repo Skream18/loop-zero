@@ -52,7 +52,9 @@ void Classroom::BuildFixtures(const TextureBank& textures)
     // Front wall: projector screen, whiteboard, clock, socket, lectern.
     objects_.push_back(std::make_unique<ProjectorScreen>(Vector3{0.2f, 1.85f, front}, 0.0f, textures));
     objects_.push_back(std::make_unique<Whiteboard>(Vector3{3.75f, 1.55f, front}, 0.0f, textures));
-    objects_.push_back(std::make_unique<WallClock>(Vector3{4.55f, 2.52f, front}, 0.0f, textures));
+    auto clock = std::make_unique<WallClock>(Vector3{4.55f, 2.52f, front}, 0.0f, textures);
+    clock_ = clock.get();
+    objects_.push_back(std::move(clock));
     objects_.push_back(std::make_unique<SmallDetail>(SmallDetail::Kind::Socket, Vector3{5.3f, 2.45f, front}, 0.0f,
                                                      textures));
     objects_.push_back(std::make_unique<Podium>(Vector3{-2.1f, 0, front + 0.55f}, 180.0f, textures));
@@ -95,6 +97,11 @@ std::vector<PointLight> Classroom::Lights() const
     std::vector<PointLight> lights;
     for (const auto& obj : objects_) obj->CollectLights(lights);
     return lights;
+}
+
+void Classroom::SetClockTime(float minutesSinceMidnight)
+{
+    clock_->SetTime(minutesSinceMidnight);
 }
 
 BoundingBox Classroom::Bounds() const

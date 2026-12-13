@@ -1,0 +1,228 @@
+#include "ui/Hud.h"
+
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
+namespace {
+
+Font LoadFontOr(const char* path, int size, bool& owned)
+{
+    owned = false;
+    if (!FileExists(path)) return GetFontDefault();
+    Font f = LoadFontEx(path, size, nullptr, 0);
+    if (f.texture.id == 0) return GetFontDefault();
+    SetTextureFilter(f.texture, TEXTURE_FILTER_BILINEAR);
+    owned = true;
+    return f;
+}
+
+Color SpeakerColor(const std::string& name)
+{
+    if (name == "The Professor") return {255, 214, 150, 255};
+    if (name == "Abdur Rehman") return {130, 196, 240, 255};
+    if (name == "Fahad Ahmed") return {200, 214, 236, 255};
+    if (name == "Sami Munir") return {170, 220, 150, 255};
+    return WHITE;
+}
+
+// Splits text into lines that fit a width.
+std::vector<std::string> Wrap(const std::string& text, float maxWidth, const Font& font, float size)
+{
+    std::vector<std::string> lines;
+    std::string line, word;
+    auto flush = [&]() {
+        std::string trial = line.empty() ? word : line + " " + word;
+        if (!line.empty() && MeasureTextEx(font, trial.c_str(), size, 1).x > maxWidth) {
+            lines.push_back(line);
+            line = word;
+        } else {
+            line = trial;
+        }
+        word.clear();
+    };
+    for (char c : text) {
+        if (c == ' ') flush();
+        else word += c;
+    }
+    if (!word.empty()) flush();
+    if (!line.empty()) lines.push_back(line);
+    return lines;
+}
+
+} // namespace
+
+Hud::Hud()
+{
+    font_ = LoadFontOr("C:/Windows/Fonts/segoeui.ttf", 40, ownsFont_);
+    hand_ = LoadFontOr("C:/Windows/Fonts/segoepr.ttf", 34, ownsHand_);
+}
+
+Hud::~Hud()
+{
+    if (ownsFont_) UnloadFont(font_);
+    if (ownsHand_) UnloadFont(hand_);
+}
+
+void Hud::Text(const char* text, float x, float y, float size, Color color) const
+{
+    DrawTextEx(font_, text, {x + 1, y + 1}, size, 1, {0, 0, 0, static_cast<unsigned char>(color.a * 0.7f)});
+    DrawTextEx(font_, text, {x, y}, size, 1, color);
+}
+
+float Hud::Measure(const char* text, float size) const
+{
+    return MeasureTextEx(font_, text, size, 1).x;
+}
+
+void Hud::Toast(const std::string& text, float seconds)
+{
+    toast_ = text;
+    toastTime_ = seconds;
+}
+
+void Hud::Update(float dt)
+{
+    toastTime_ = std::max(0.0f, toastTime_ - dt);
+}
+
+void Hud::Draw(const HudState& s) const
+{
+    const float w = static_cast<float>(GetScreenWidth()), h = static_cast<float>(GetScreenHeight());
+
+    DrawEffects(s);
+    if (s.flash > 0.6f) return;   // nothing readable through the white-out
+
+    // Crosshair.
+    DrawCircle(static_cast<int>(w / 2), static_cast<int>(h / 2), 2.5f, {255, 255, 255, 170});
+
+    // Clock + loop counter, top-left.
+    DrawRectangleRounded({14, 14, 300, 66}, 0.25f, 6, {0, 0, 0, 130});
+    Text((s.clockText + " AM").c_str(), 28, 18, 34, {255, 240, 210, 255});
+    const char* loopText = s.loop == 1 ? "Object-Oriented Programming" : TextFormat("Loop %d", s.loop);
+    Text(loopText, 30, 54, 18, s.loop == 1 ? Color{200, 200, 200, 255} : Color{255, 150, 120, 255});
+    // A thin bar showing how much of the 10 minutes is gone.
+    const float progress = std::clamp(s.minute / 10.0f, 0.0f, 1.0f);
+    DrawRectangle(14, 82, 300, 4, {0, 0, 0, 120});
+    DrawRectangle(14, 82, static_cast<int>(300 * progress), 4,
+                  progress > 0.9f ? Color{230, 90, 70, 255} : Color{240, 210, 150, 255});
+    if (s.fastForward) Text(">> time passing", 30, 92, 18, {255, 220, 150, 255});
+
+    // Name tag of whoever you look at.
+    if (s.lookName) {
+        const float nw = Measure(s.lookName, 26), rw = Measure(s.lookRole, 18);
+        const float bw = std::max(nw, rw) + 32;
+        DrawRectangleRounded({w / 2 - bw / 2, h / 2 + 36, bw, 62}, 0.3f, 6, {0, 0, 0, 140});
+        Text(s.lookName, w / 2 - nw / 2, h / 2 + 40, 26, {255, 236, 190, 255});
+        Text(s.lookRole, w / 2 - rw / 2, h / 2 + 70, 18, {215, 215, 215, 255});
+    }
+
+    if (s.line) DrawSubtitle(*s.line);
+
+    // Journal reminder / toast.
+    if (s.journalUnlocked) {
+        const char* j = s.journalUnread ? "J  Journal  (new entry)" : "J  Journal";
+        Text(j, w - Measure(j, 20) - 24, 20, 20, s.journalUnread ? Color{255, 210, 120, 255} : Color{210, 210, 210, 220});
+    }
+    if (toastTime_ > 0.0f) {
+        const unsigned char a = static_cast<unsigned char>(255 * std::min(1.0f, toastTime_));
+        const float tw = Measure(toast_.c_str(), 22);
+        DrawRectangleRounded({w / 2 - tw / 2 - 18, 24, tw + 36, 40}, 0.4f, 6, {0, 0, 0, static_cast<unsigned char>(a * 0.6f)});
+        Text(toast_.c_str(), w / 2 - tw / 2, 32, 22, {255, 225, 170, a});
+    }
+
+    const char* help = s.journalUnlocked
+        ? "WASD move   Shift run   Hold F let time pass   J journal   N write a note   Esc quit"
+        : "WASD move   Shift run   Mouse look   Hold F let time pass   Tab free mouse   Esc quit";
+    Text(help, 20, h - 32, 17, {220, 220, 220, 200});
+}
+
+void Hud::DrawSubtitle(const ScriptLine& line) const
+{
+    const float w = static_cast<float>(GetScreenWidth()), h = static_cast<float>(GetScreenHeight());
+    const float size = 26;
+    const std::vector<std::string> lines = Wrap(line.text, w * 0.55f, font_, size);
+    const float lineH = size + 4;
+    const float boxH = 34 + lineH * lines.size();
+    float maxW = Measure(line.speaker.c_str(), 20);
+    for (const auto& l : lines) maxW = std::max(maxW, Measure(l.c_str(), size));
+    const float y0 = h - 70 - boxH;
+    DrawRectangleRounded({w / 2 - maxW / 2 - 22, y0, maxW + 44, boxH}, 0.2f, 6, {0, 0, 0, 160});
+    Text(line.speaker.c_str(), w / 2 - Measure(line.speaker.c_str(), 20) / 2, y0 + 6, 20, SpeakerColor(line.speaker));
+    float y = y0 + 30;
+    for (const auto& l : lines) {
+        Text(l.c_str(), w / 2 - Measure(l.c_str(), size) / 2, y, size, WHITE);
+        y += lineH;
+    }
+}
+
+void Hud::DrawEffects(const HudState& s) const
+{
+    const int w = GetScreenWidth(), h = GetScreenHeight();
+    if (s.freeze > 0.0f) {
+        // Frozen time: dark edges and faint scanlines.
+        const unsigned char a = static_cast<unsigned char>(150 * s.freeze);
+        DrawRectangleGradientV(0, 0, w, h / 4, {0, 0, 10, a}, {0, 0, 10, 0});
+        DrawRectangleGradientV(0, h - h / 4, w, h / 4, {0, 0, 10, 0}, {0, 0, 10, a});
+        for (int y = 0; y < h; y += 4) DrawRectangle(0, y, w, 1, {255, 255, 255, static_cast<unsigned char>(10 * s.freeze)});
+        const char* t = "11:10";
+        const float tw = Measure(t, 90);
+        Text(t, w / 2.0f - tw / 2, h * 0.18f, 90, {255, 255, 255, static_cast<unsigned char>(90 * s.freeze)});
+    }
+    if (s.flash > 0.0f) {
+        DrawRectangle(0, 0, w, h, {255, 252, 244, static_cast<unsigned char>(255 * std::min(1.0f, s.flash))});
+    }
+}
+
+void Hud::DrawJournal(const Journal& journal, int scroll) const
+{
+    const float w = static_cast<float>(GetScreenWidth()), h = static_cast<float>(GetScreenHeight());
+    DrawRectangle(0, 0, static_cast<int>(w), static_cast<int>(h), {0, 0, 0, 150});
+
+    // A paper page in the middle of the screen.
+    const Rectangle page{w / 2 - 420, 60, 840, h - 120};
+    DrawRectangleRounded(page, 0.02f, 6, {244, 238, 222, 255});
+    for (float y = page.y + 90; y < page.y + page.height - 10; y += 34)
+        DrawLine(static_cast<int>(page.x + 20), static_cast<int>(y), static_cast<int>(page.x + page.width - 20),
+                 static_cast<int>(y), {190, 205, 225, 255});
+    DrawLine(static_cast<int>(page.x + 70), static_cast<int>(page.y), static_cast<int>(page.x + 70),
+             static_cast<int>(page.y + page.height), {225, 140, 140, 255});
+
+    DrawTextEx(hand_, "My Journal", {page.x + 90, page.y + 22}, 40, 1, {40, 40, 90, 255});
+    DrawTextEx(font_, TextFormat("Loops remembered: %d", journal.LoopsSurvived()), {page.x + page.width - 260, page.y + 36},
+               20, 1, {120, 80, 70, 255});
+
+    // Newest entries first.
+    std::vector<const JournalEntry*> list;
+    for (auto it = journal.Entries().rbegin(); it != journal.Entries().rend(); ++it) list.push_back(&*it);
+    float y = page.y + 96;
+    int skipped = 0;
+    for (const JournalEntry* e : list) {
+        if (skipped++ < scroll) continue;
+        const Color ink = e->written ? Color{30, 60, 150, 255} : Color{40, 40, 50, 255};
+        DrawTextEx(font_, TextFormat("Loop %d  -  %s", e->loop, e->time.c_str()), {page.x + 90, y}, 18, 1, {150, 70, 60, 255});
+        y += 22;
+        for (const std::string& l : Wrap(e->text, page.width - 140, hand_, 24)) {
+            DrawTextEx(hand_, l.c_str(), {page.x + 90, y}, 24, 1, ink);
+            y += 32;
+        }
+        y += 12;
+        if (y > page.y + page.height - 60) break;
+    }
+    if (list.empty()) DrawTextEx(hand_, "(nothing yet)", {page.x + 90, y}, 24, 1, {120, 120, 120, 255});
+
+    DrawTextEx(font_, "J / Esc close     Mouse wheel scroll     N write a note", {page.x + 90, page.y + page.height - 34}, 18,
+               1, {110, 100, 90, 255});
+}
+
+void Hud::DrawNoteInput(const std::string& text) const
+{
+    const float w = static_cast<float>(GetScreenWidth()), h = static_cast<float>(GetScreenHeight());
+    const Rectangle box{w / 2 - 400, h / 2 - 70, 800, 140};
+    DrawRectangleRounded(box, 0.08f, 6, {244, 238, 222, 245});
+    DrawTextEx(font_, "Write a note to yourself (it survives the reset):", {box.x + 24, box.y + 16}, 20, 1, {110, 80, 70, 255});
+    const bool caret = std::fmod(GetTime(), 1.0) < 0.5;
+    const std::string shown = text + (caret ? "_" : " ");
+    DrawTextEx(hand_, shown.c_str(), {box.x + 24, box.y + 52}, 30, 1, {30, 60, 150, 255});
+    DrawTextEx(font_, "Enter save     Esc cancel", {box.x + 24, box.y + 108}, 17, 1, {130, 120, 110, 255});
+}

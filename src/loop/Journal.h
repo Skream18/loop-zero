@@ -1,0 +1,42 @@
+#pragma once
+// The player's journal: the only thing that survives a reset.
+// It is also saved to disk, so the game remembers you between sessions.
+#include "loop/LoopListener.h"
+
+#include <string>
+#include <vector>
+
+struct JournalEntry {
+    int loop;
+    std::string time;   // "11:04"
+    std::string text;
+    bool written;       // true = typed by the player, false = automatic
+};
+
+class Journal : public LoopListener {
+public:
+    explicit Journal(std::string savePath);
+
+    void Load();
+    void Save() const;
+    void Wipe();
+
+    void Add(int loop, const std::string& time, const std::string& text, bool written = false);
+    bool AddOnce(const std::string& key, int loop, const std::string& time, const std::string& text);
+
+    // LoopListener
+    void OnLoopReset(int newLoop) override;
+
+    const std::vector<JournalEntry>& Entries() const { return entries_; }
+    bool Unlocked() const { return loopsSurvived_ > 0; }
+    int LoopsSurvived() const { return loopsSurvived_; }
+    bool HasUnread() const { return unread_; }
+    void MarkRead() { unread_ = false; }
+
+private:
+    std::string path_;
+    std::vector<JournalEntry> entries_;
+    std::vector<std::string> onceKeys_;   // facts already noted
+    int loopsSurvived_ = 0;
+    bool unread_ = false;
+};

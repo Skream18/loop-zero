@@ -31,10 +31,13 @@ public:
     //  uvTile:   how many times the texture repeats
     void SetSurface(float emissive, float glow, Vector2 uvTile);
 
+    // Screen-wide colour grade: 0 = normal, 1 = frozen-time grey.
+    void SetFreeze(float amount);
+
 private:
     Shader shader_{};
     int locViewPos_ = -1, locLightCount_ = -1, locLightPos_ = -1, locLightColor_ = -1;
-    int locEmissive_ = -1, locGlow_ = -1, locUvTile_ = -1, locRoomMin_ = -1, locRoomMax_ = -1;
+    int locEmissive_ = -1, locGlow_ = -1, locUvTile_ = -1, locRoomMin_ = -1, locRoomMax_ = -1, locFreeze_ = -1;
 
     // Cached so we only talk to the GPU when something actually changes.
     float lastEmissive_ = -1.0f, lastGlow_ = -1.0f;

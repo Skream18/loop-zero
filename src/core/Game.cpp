@@ -1,33 +1,45 @@
 #include "core/Game.h"
 
+#include "actors/Cast.h"
 #include "core/LightingSystem.h"
 #include "core/MeshLibrary.h"
 #include "core/Renderer.h"
 #include "core/TextureBank.h"
-#include "actors/Cast.h"
 #include "entities/Player.h"
+#include "loop/Journal.h"
+#include "loop/LectureScript.h"
+#include "loop/LoopManager.h"
 #include "raylib.h"
 #include "rlgl.h"
+#include "ui/Hud.h"
 #include "world/Classroom.h"
 
+#include <algorithm>
+
 namespace {
-// Camera views matching the three reference photos.
+// Camera views: 0-2 match the reference photos, 3-6 frame each character,
+// 7 is your own spot at the start of every loop.
 struct Preset { Vector3 eye; Vector3 target; };
 const Preset kPresets[] = {
-    {{5.4f, 1.55f, 3.6f}, {-6.0f, 1.25f, -1.6f}},   // photo 3: wide view, screen on the right
-    {{2.2f, 1.25f, -2.6f}, {-6.0f, 1.0f, 3.2f}},    // photo 1: blue wall + windows corner
-    {{-0.5f, 1.45f, -3.9f}, {-1.5f, 0.9f, 4.75f}},  // photo 2: looking at the blue back wall
-    {{0.9f, 1.45f, -2.35f}, {0.0f, 1.0f, -0.6f}},   // 3: Abdur (and Sami in front)
-    {{2.1f, 1.35f, -2.6f}, {1.15f, 1.0f, -1.5f}},   // 4: Sami close-up
-    {{4.9f, 1.4f, -0.9f}, {3.94f, 1.05f, 0.25f}},   // 5: Fahad close-up
-    {{1.3f, 1.6f, -1.2f}, {3.0f, 1.4f, -4.3f}},     // 6: the professor at the board
+    {{5.4f, 1.55f, 3.6f}, {-6.0f, 1.25f, -1.6f}},
+    {{2.2f, 1.25f, -2.6f}, {-6.0f, 1.0f, 3.2f}},
+    {{-0.5f, 1.45f, -3.9f}, {-1.5f, 0.9f, 4.75f}},
+    {{0.9f, 1.45f, -2.35f}, {0.0f, 1.0f, -0.6f}},
+    {{2.1f, 1.35f, -2.6f}, {1.15f, 1.0f, -1.5f}},
+    {{4.9f, 1.4f, -0.9f}, {3.94f, 1.05f, 0.25f}},
+    {{1.3f, 1.6f, -1.2f}, {3.0f, 1.4f, -4.3f}},
+    {{-1.75f, 1.62f, 1.55f}, {0.6f, 1.35f, -4.6f}},
 };
+constexpr int kStartPreset = 7;
+constexpr float kRealSecondsPerGameMinute = 60.0f;   // the loop lasts 10 real minutes
+constexpr float kFastForward = 12.0f;                // holding F
 } // namespace
 
-Game::Game(int shotPreset) : shotPreset_(shotPreset)
+Game::Game(int shotPreset, float startMinute, float shotDelay) : shotPreset_(shotPreset), shotDelay_(shotDelay)
 {
     SetConfigFlags(FLAG_MSAA_4X_HINT | FLAG_VSYNC_HINT | FLAG_WINDOW_RESIZABLE);
     InitWindow(1600, 900, "PERIOD ZERO");
+    SetExitKey(KEY_NULL);   // Esc is handled by us (it also closes the journal)
     SetTargetFPS(144);
 
     meshes_    = std::make_unique<MeshLibrary>();
@@ -36,22 +48,32 @@ Game::Game(int shotPreset) : shotPreset_(shotPreset)
     renderer_  = std::make_unique<Renderer>(*meshes_, *lighting_);
     classroom_ = std::make_unique<Classroom>(*textures_);
     cast_      = std::make_unique<Cast>(*textures_);
-    player_    = std::make_unique<Player>(Vector3{4.6f, 0.0f, 4.0f}, -60.0f);
+    player_    = std::make_unique<Player>(Vector3{0, 0, 0}, 0.0f);
+    hud_       = std::make_unique<Hud>();
+    script_    = std::make_unique<LectureScript>();
+
+    // Screenshot runs must never touch the real save file.
+    journal_ = std::make_unique<Journal>(shotPreset_ >= 0 ? std::string() : std::string("period_zero.sav"));
+    journal_->Load();
+
+    loop_ = std::make_unique<LoopManager>(kRealSecondsPerGameMinute, journal_->LoopsSurvived() + 1);
+    loop_->AddListener(journal_.get());
+    loop_->AddListener(cast_.get());
+    loop_->AddListener(this);
+    loop_->StartAt(startMinute);
 
     const BoundingBox bounds = classroom_->Bounds();
     lighting_->SetRoomBounds(bounds.min, bounds.max);
 
-    if (shotPreset_ >= 0) {
-        ApplyCameraPreset(shotPreset_);
-    } else {
-        ApplyCameraPreset(0);
-        DisableCursor();
-    }
+    ApplyCameraPreset(shotPreset_ >= 0 ? shotPreset_ : kStartPreset);
+    if (shotPreset_ < 0) DisableCursor();
+    if (journal_->LoopsSurvived() > 0) hud_->Toast("...11:00 again. You remember everything.");
 }
 
 Game::~Game()
 {
     // Free GPU resources before the window (and its OpenGL context) goes away.
+    hud_.reset();
     player_.reset();
     cast_.reset();
     classroom_.reset();
@@ -69,32 +91,123 @@ void Game::ApplyCameraPreset(int index)
     player_->LookAt(p.eye, p.target);
 }
 
+void Game::OnLoopReset(int newLoop)
+{
+    if (shotPreset_ < 0) ApplyCameraPreset(kStartPreset);
+    lastLineIndex_ = -1;
+    hud_->Toast(newLoop == 2 ? "11:00. Wait... didn't this already happen?" : "11:00. Again.");
+}
+
 void Game::Run()
 {
-    while (!WindowShouldClose()) {
-        if (shotPreset_ >= 0 && frame_ == 150) {
+    while (!WindowShouldClose() && !quit_) {
+        if (shotPreset_ >= 0 && runTime_ >= shotDelay_ && frame_ > 30) {
             TakeScreenshot(TextFormat("shot_%d.png", shotPreset_));
             break;
         }
-        Update(GetFrameTime());
+        const float dt = std::min(GetFrameTime(), 0.05f);
+        runTime_ += dt;
+        Update(dt);
         Draw();
         ++frame_;
     }
 }
 
+// Journal and note-writing screens pause the world.
+void Game::UpdateOverlay()
+{
+    if (overlay_ == Overlay::Journal) {
+        journalScroll_ = std::max(0, journalScroll_ - static_cast<int>(GetMouseWheelMove()));
+        if (IsKeyPressed(KEY_J) || IsKeyPressed(KEY_ESCAPE)) {
+            overlay_ = Overlay::None;
+        } else if (IsKeyPressed(KEY_N)) {
+            overlay_ = Overlay::Note;
+            note_.clear();
+            while (GetCharPressed() > 0) {}
+        }
+        return;
+    }
+    // Note input.
+    for (int c = GetCharPressed(); c > 0; c = GetCharPressed()) {
+        if (c >= 32 && c < 127 && note_.size() < 120) note_ += static_cast<char>(c);
+    }
+    if (IsKeyPressed(KEY_BACKSPACE) && !note_.empty()) note_.pop_back();
+    if (IsKeyPressed(KEY_ESCAPE)) overlay_ = Overlay::None;
+    if (IsKeyPressed(KEY_ENTER) && !note_.empty()) {
+        journal_->Add(loop_->Loop(), loop_->Clock().Text().substr(0, 5), note_, true);
+        overlay_ = Overlay::None;
+        hud_->Toast("Noted. This one will survive the reset.");
+    }
+}
+
+// Who is talking right now, and automatic journal notes about it.
+void Game::UpdateLecture()
+{
+    const ScriptLine* line = loop_->WorldRuns() ? script_->LineAt(loop_->Clock().Elapsed()) : nullptr;
+    cast_->SetSpeaker(line ? line->speaker : std::string());
+    if (!line) return;
+
+    const int index = static_cast<int>(line - script_->Lines().data());
+    if (index == lastLineIndex_) return;
+    lastLineIndex_ = index;
+    if (loop_->Loop() < 2) return;   // the first time through, nothing seems strange
+
+    const std::string time = loop_->Clock().Text().substr(0, 5);
+    if (index == 0) {
+        journal_->AddOnce("same-sentence", loop_->Loop(), time,
+                          "\"Every object that is created must one day be destroyed.\" Word for word. Again.");
+    } else if (line->text.find("Again.") != std::string::npos) {
+        journal_->AddOnce("abdur-again", loop_->Loop(), time, "Abdur said \"Again.\" about the time. Does he feel it too?");
+    } else if (line->text.find("cannot be destroyed") != std::string::npos) {
+        journal_->AddOnce("reference", loop_->Loop(), time,
+                          "As long as something holds a reference, it can't be destroyed. Is something holding on to "
+                          "this lecture?");
+    }
+}
+
 void Game::Update(float dt)
 {
+    hud_->Update(dt);
+
+    if (overlay_ != Overlay::None) {
+        UpdateOverlay();
+        return;
+    }
+    if (IsKeyPressed(KEY_ESCAPE)) quit_ = true;
     if (IsKeyPressed(KEY_TAB)) {
         if (IsCursorHidden()) EnableCursor(); else DisableCursor();
     }
-    if (IsKeyPressed(KEY_ONE)) ApplyCameraPreset(0);
-    if (IsKeyPressed(KEY_TWO)) ApplyCameraPreset(1);
-    if (IsKeyPressed(KEY_THREE)) ApplyCameraPreset(2);
-    if (IsKeyPressed(KEY_P)) TakeScreenshot("classroom.png");
+    if (journal_->Unlocked() && IsKeyPressed(KEY_J)) {
+        overlay_ = Overlay::Journal;
+        journalScroll_ = 0;
+        journal_->MarkRead();
+        return;
+    }
+    if (journal_->Unlocked() && IsKeyPressed(KEY_N)) {
+        overlay_ = Overlay::Note;
+        note_.clear();
+        while (GetCharPressed() > 0) {}   // don't type the 'n' itself
+        return;
+    }
+    if (IsKeyPressed(KEY_F9)) {           // forget everything
+        journal_->Wipe();
+        hud_->Toast("Memory wiped. Restart the game for a fresh first loop.");
+    }
+    if (IsKeyPressed(KEY_P)) TakeScreenshot("period_zero.png");
 
-    classroom_->Update(dt);
-    cast_->Update(dt, player_->GetEye());
-    if (shotPreset_ < 0) {
+    const bool fast = IsKeyDown(KEY_F) && shotPreset_ < 0;
+    loop_->Update(dt, fast ? kFastForward : 1.0f);
+    UpdateLecture();
+
+    // When time is frozen, nothing in the room moves.
+    if (loop_->WorldRuns()) {
+        const float worldDt = dt * (fast ? kFastForward : 1.0f);
+        classroom_->Update(worldDt);
+        cast_->Update(worldDt, player_->GetEye());
+    }
+    classroom_->SetClockTime(loop_->Clock().MinutesSinceMidnight());
+
+    if (shotPreset_ < 0 && loop_->GetPhase() == LoopManager::Phase::Running) {
         std::vector<BoundingBox> colliders = classroom_->Colliders();
         cast_->CollectColliders(colliders);
         player_->Update(dt, colliders, classroom_->Bounds());
@@ -102,6 +215,7 @@ void Game::Update(float dt)
 
     lighting_->SetLights(classroom_->Lights());
     lighting_->SetViewPosition(player_->GetEye());
+    lighting_->SetFreeze(loop_->FreezeAmount());
 }
 
 void Game::Draw() const
@@ -120,33 +234,23 @@ void Game::Draw() const
     rlEnableBackfaceCulling();
     EndMode3D();
 
-    if (shotPreset_ < 0) DrawHud();
-    EndDrawing();
-}
-
-void Game::DrawHud() const
-{
-    const int w = GetScreenWidth(), h = GetScreenHeight();
-    // Crosshair.
-    DrawCircle(w / 2, h / 2, 2.5f, {255, 255, 255, 170});
-
-    DrawRectangle(14, 14, 330, 54, {0, 0, 0, 120});
-    DrawText("PERIOD ZERO", 26, 20, 24, {240, 232, 210, 255});
-    DrawText("Object-Oriented Programming  -  11:00 AM", 26, 46, 14, {200, 200, 200, 255});
-
-    // Name tag of whoever you are looking at.
-    if (const NPC* npc = cast_->LookedAt(player_->GetCamera(), 7.0f)) {
-        const char* name = npc->Name().c_str();
-        const char* role = npc->Role().c_str();
-        const int nw = MeasureText(name, 24), rw = MeasureText(role, 16);
-        const int bw = (nw > rw ? nw : rw) + 30;
-        DrawRectangle(w / 2 - bw / 2, h / 2 + 40, bw, 58, {0, 0, 0, 140});
-        DrawText(name, w / 2 - nw / 2, h / 2 + 46, 24, {255, 236, 190, 255});
-        DrawText(role, w / 2 - rw / 2, h / 2 + 74, 16, {215, 215, 215, 255});
+    HudState s;
+    s.clockText = loop_->Clock().Text();
+    s.loop = loop_->Loop();
+    s.minute = loop_->Clock().Elapsed();
+    s.line = loop_->WorldRuns() ? script_->LineAt(s.minute) : nullptr;
+    s.freeze = loop_->FreezeAmount();
+    s.flash = loop_->FlashAmount();
+    s.fastForward = IsKeyDown(KEY_F) && loop_->WorldRuns();
+    s.journalUnlocked = journal_->Unlocked();
+    s.journalUnread = journal_->HasUnread();
+    const NPC* npc = loop_->WorldRuns() ? cast_->LookedAt(player_->GetCamera(), 7.0f) : nullptr;
+    if (npc) {
+        s.lookName = npc->Name().c_str();
+        s.lookRole = npc->Role().c_str();
     }
-
-    const char* help = "WASD move   Shift run   Mouse look   Tab free mouse   1/2/3 photo views   P screenshot";
-    DrawRectangle(14, h - 40, MeasureText(help, 16) + 24, 28, {0, 0, 0, 120});
-    DrawText(help, 26, h - 34, 16, {225, 225, 225, 255});
-    DrawFPS(w - 90, 16);
+    hud_->Draw(s);
+    if (overlay_ == Overlay::Journal) hud_->DrawJournal(*journal_, journalScroll_);
+    if (overlay_ == Overlay::Note) hud_->DrawNoteInput(note_);
+    EndDrawing();
 }

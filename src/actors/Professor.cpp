@@ -82,10 +82,43 @@ void Professor::Walk(float dt, Pose& p)
     p.spinePitch = -3.0f;
 }
 
+void Professor::DropMarker()
+{
+    if (dropped_) return;
+    dropped_ = true;
+    sinceDrop_ = 0.0f;
+    rightItem_ = HeldItem::None;
+    const BodyFrames f = body_.Solve(Root(), pose_);
+    markerPos_ = Vector3Transform({0, -0.06f, -0.08f}, f.hand[1]);
+    markerVel_ = {0.25f, 0.9f, 0.35f};
+}
+
+void Professor::DrawProps(Renderer& r) const
+{
+    if (!dropped_) return;
+    const Vector3 rot{markerSpin_, markerSpin_ * 0.7f, 30.0f};
+    r.Draw(Shape::Cylinder, xf::Compose(markerPos_, {0.011f, 0.13f, 0.011f}, rot), {245, 245, 245, 255});
+}
+
 void Professor::Think(float dt)
 {
     const float t = time_;
     Pose p = Pose::Standing();
+
+    if (dropped_) {
+        // The marker tumbles; he freezes mid-gesture, staring at his hand.
+        sinceDrop_ += dt;
+        markerVel_.y -= 9.81f * dt;
+        markerPos_ = Vector3Add(markerPos_, Vector3Scale(markerVel_, dt));
+        if (markerPos_.y < 0.02f) { markerPos_.y = 0.02f; markerVel_ = Vector3Scale(markerVel_, 0.0f); }
+        markerSpin_ += 720.0f * dt;
+        p.arm[1] = {55.0f, 20.0f, 0.0f, 50.0f};
+        p.headPitch = -25.0f;
+        p.browRaise = 1.0f;
+        p.mouthOpen = 0.5f;
+        target_ = p;
+        return;
+    }
 
     if (walking_) {
         Walk(dt, p);

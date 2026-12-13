@@ -11,6 +11,9 @@ public:
 
     void CollectColliders(std::vector<BoundingBox>& out) const override;
 
+    // 11:10: the marker slips out of his hand.
+    void DropMarker();
+
 protected:
     void Think(float dt) override;
 
@@ -25,6 +28,13 @@ private:
     };
 
     void Walk(float dt, Pose& p);
+    void DrawProps(Renderer& r) const override;
+
+    bool dropped_ = false;
+    float sinceDrop_ = 0.0f;
+    Vector3 markerPos_{};
+    Vector3 markerVel_{};
+    float markerSpin_ = 0.0f;
 
     std::vector<Stop> route_;
     size_t stop_ = 0;

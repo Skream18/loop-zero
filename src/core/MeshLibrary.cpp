@@ -45,7 +45,7 @@ MeshLibrary::MeshLibrary()
     meshes_[static_cast<int>(Shape::Cube)]     = GenMeshCube(1.0f, 1.0f, 1.0f);
     meshes_[static_cast<int>(Shape::Slab)]     = MakeRoundedSlab();
     meshes_[static_cast<int>(Shape::Cylinder)] = GenMeshCylinder(1.0f, 1.0f, 28);
-    meshes_[static_cast<int>(Shape::Sphere)]   = GenMeshSphere(1.0f, 16, 24);
+    meshes_[static_cast<int>(Shape::Sphere)]   = GenMeshSphere(1.0f, 24, 32);
     meshes_[static_cast<int>(Shape::Quad)]     = MakeQuad();
 }
 

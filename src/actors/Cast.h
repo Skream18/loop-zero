@@ -1,11 +1,17 @@
 #pragma once
 // Everyone in the room. Owns the NPCs and is the only thing Game talks to.
+// It listens to the loop: drops the marker at 11:10 and rebuilds everyone
+// fresh at 11:00, so every loop starts exactly the same.
 #include "actors/NPC.h"
+#include "loop/LoopListener.h"
 
 #include <memory>
+#include <string>
 #include <vector>
 
-class Cast {
+class Professor;
+
+class Cast : public LoopListener {
 public:
     explicit Cast(const TextureBank& textures);
 
@@ -14,10 +20,20 @@ public:
     void DrawTransparent(Renderer& r) const;
     void CollectColliders(std::vector<BoundingBox>& out) const;
 
+    // Who is talking right now (from the lecture script). Empty = nobody.
+    void SetSpeaker(const std::string& name);
+
     // The character the player is looking at (for the name tag), or nullptr.
     const NPC* LookedAt(const Camera3D& camera, float maxDistance) const;
 
+    // LoopListener
+    void OnMarkerDropped(int loop) override;
+    void OnLoopReset(int newLoop) override;
+
 private:
+    void Spawn();
+
+    const TextureBank& textures_;
     std::vector<std::unique_ptr<NPC>> npcs_;
-    NPC* professor_ = nullptr;
+    Professor* professor_ = nullptr;
 };

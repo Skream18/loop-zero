@@ -42,7 +42,11 @@ public:
     void Update(float dt) override;
     void Draw(Renderer& r) const override;
 
+    // Show the loop's time instead of the PC clock.
+    void SetTime(float minutesSinceMidnight);
+
 private:
+    bool external_ = false;
     void DrawHand(Renderer& r, float angleDeg, float length, float width, float depth, Color c) const;
     float hours_ = 0.0f, minutes_ = 0.0f, seconds_ = 0.0f;
 };

@@ -81,8 +81,18 @@ WallClock::WallClock(Vector3 position, float yawDeg, const TextureBank& textures
     Update(0.0f);
 }
 
+void WallClock::SetTime(float minutesSinceMidnight)
+{
+    external_ = true;
+    const float totalSeconds = minutesSinceMidnight * 60.0f;
+    seconds_ = std::fmod(totalSeconds, 60.0f);
+    minutes_ = std::fmod(minutesSinceMidnight, 60.0f);
+    hours_ = std::fmod(minutesSinceMidnight / 60.0f, 12.0f);
+}
+
 void WallClock::Update(float)
 {
+    if (external_) return;
     const std::time_t now = std::time(nullptr);
     std::tm local{};
 #ifdef _WIN32

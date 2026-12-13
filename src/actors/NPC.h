@@ -20,6 +20,7 @@ public:
 
     void SetPlayerEye(Vector3 eye) { playerEye_ = eye; }
     void SetFocus(Vector3 point) { focus_ = point; }   // where the lecture is (the professor)
+    void SetSpeaking(bool speaking) { speaking_ = speaking; }   // driven by the lecture script
 
     const std::string& Name() const { return name_; }
     const std::string& Role() const { return role_; }
@@ -50,6 +51,7 @@ protected:
     int activity_ = 0;
     float activityTime_ = 0.0f;
     float activityLength_ = 0.0f;
+    bool speaking_ = false;
     HeldItem leftItem_ = HeldItem::None;
     HeldItem rightItem_ = HeldItem::None;
     Vector3 playerEye_{0, -100, 0};

@@ -2,6 +2,7 @@
 
 #include "raymath.h"
 
+#include <algorithm>
 #include <cmath>
 #include <utility>
 
@@ -17,6 +18,10 @@ void NPC::Update(float dt)
     time_ += dt;
     activityTime_ += dt;
     Think(dt);
+    if (speaking_) {
+        target_.mouthOpen = Talk(time_);
+        target_.browRaise = std::max(target_.browRaise, 0.25f);
+    }
     // Exponential smoothing: frame-rate independent, never overshoots.
     pose_ = Pose::Lerp(pose_, target_, 1.0f - std::exp(-blendSpeed_ * dt));
 }
