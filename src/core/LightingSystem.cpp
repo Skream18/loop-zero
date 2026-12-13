@@ -1,0 +1,170 @@
+#include "core/LightingSystem.h"
+
+#include <algorithm>
+
+namespace {
+
+const char* kVertexShader = R"(
+#version 330
+in vec3 vertexPosition;
+in vec2 vertexTexCoord;
+in vec3 vertexNormal;
+in vec4 vertexColor;
+uniform mat4 mvp;
+uniform mat4 matModel;
+uniform mat4 matNormal;
+out vec3 fragPosition;
+out vec2 fragTexCoord;
+out vec4 fragColor;
+out vec3 fragNormal;
+void main() {
+    fragPosition = vec3(matModel * vec4(vertexPosition, 1.0));
+    fragTexCoord = vertexTexCoord;
+    fragColor    = vertexColor;
+    fragNormal   = normalize(vec3(matNormal * vec4(vertexNormal, 0.0)));
+    gl_Position  = mvp * vec4(vertexPosition, 1.0);
+}
+)";
+
+// Warm ceiling-panel lighting + soft ambient + fake corner shadows + filmic
+// tone mapping, to get the dim, moody look of the reference photos.
+const char* kFragmentShader = R"(
+#version 330
+#define MAX_LIGHTS 12
+in vec3 fragPosition;
+in vec2 fragTexCoord;
+in vec4 fragColor;
+in vec3 fragNormal;
+uniform sampler2D texture0;
+uniform vec4  colDiffuse;
+uniform vec3  viewPos;
+uniform int   lightCount;
+uniform vec3  lightPos[MAX_LIGHTS];
+uniform vec3  lightColor[MAX_LIGHTS];
+uniform float emissive;
+uniform float glow;
+uniform vec2  uvTile;
+uniform vec3  roomMin;
+uniform vec3  roomMax;
+out vec4 finalColor;
+
+vec3 toLinear(vec3 c) { return pow(c, vec3(2.2)); }
+vec3 aces(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
+
+void main() {
+    vec4 base = texture(texture0, fragTexCoord * uvTile) * colDiffuse * fragColor;
+    if (base.a < 0.04) discard;
+    vec3 albedo = toLinear(base.rgb);
+
+    vec3 V = normalize(viewPos - fragPosition);
+    vec3 N = normalize(fragNormal);
+    if (dot(N, V) < 0.0) N = -N;      // two-sided surfaces
+
+    // Ambient: a bit of light bouncing off the ceiling and floor.
+    vec3 light = mix(vec3(0.115, 0.108, 0.098), vec3(0.105, 0.100, 0.092), N.y * 0.5 + 0.5);
+    vec3 spec  = vec3(0.0);
+
+    for (int i = 0; i < MAX_LIGHTS; ++i) {
+        if (i >= lightCount) break;
+        vec3  L    = lightPos[i] - fragPosition;
+        float d    = length(L);
+        L /= d;
+        float att  = 1.0 / (1.0 + 0.10 * d + 0.12 * d * d);
+        float cone = 0.25 + 0.75 * clamp(L.y, 0.0, 1.0);   // panels shine downwards
+        float diff = max(dot(N, L), 0.0);
+        light += lightColor[i] * diff * att * cone;
+        vec3 H = normalize(L + V);
+        spec  += lightColor[i] * pow(max(dot(N, H), 0.0), 18.0) * att * cone;
+    }
+
+    // Fake ambient occlusion: darker where walls meet the floor or ceiling,
+    // and a little darker close to the floor (under the seats).
+    vec3 p = fragPosition;
+    float dFloor = p.y - roomMin.y;
+    float dCeil  = roomMax.y - p.y;
+    float dWall  = min(min(p.x - roomMin.x, roomMax.x - p.x), min(p.z - roomMin.z, roomMax.z - p.z));
+    float ao = 1.0;
+    ao *= 1.0 - 0.45 * (1.0 - smoothstep(0.0, 0.6, dWall)) * (1.0 - smoothstep(0.0, 0.6, dFloor));
+    ao *= 1.0 - 0.35 * (1.0 - smoothstep(0.0, 0.5, dWall)) * (1.0 - smoothstep(0.0, 0.5, dCeil));
+    ao *= mix(0.62, 1.0, smoothstep(0.0, 0.55, dFloor));
+
+    vec3 col = albedo * light * ao + spec * 0.05 * ao;
+    col = mix(col, albedo * glow, clamp(emissive, 0.0, 1.0));
+
+    // Light haze in the air.
+    float dist = length(viewPos - p);
+    col = mix(col, vec3(0.045, 0.042, 0.038), 1.0 - exp(-dist * dist * 0.0012));
+
+    // Slight warm grade, tone map, back to sRGB.
+    col *= vec3(1.04, 1.0, 0.93);
+    col = aces(col * 1.1);
+    finalColor = vec4(pow(col, vec3(1.0 / 2.2)), base.a);
+}
+)";
+
+} // namespace
+
+LightingSystem::LightingSystem()
+{
+    shader_ = LoadShaderFromMemory(kVertexShader, kFragmentShader);
+    shader_.locs[SHADER_LOC_MATRIX_MODEL]  = GetShaderLocation(shader_, "matModel");
+    shader_.locs[SHADER_LOC_MATRIX_NORMAL] = GetShaderLocation(shader_, "matNormal");
+
+    locViewPos_    = GetShaderLocation(shader_, "viewPos");
+    locLightCount_ = GetShaderLocation(shader_, "lightCount");
+    locLightPos_   = GetShaderLocation(shader_, "lightPos");
+    locLightColor_ = GetShaderLocation(shader_, "lightColor");
+    locEmissive_   = GetShaderLocation(shader_, "emissive");
+    locGlow_       = GetShaderLocation(shader_, "glow");
+    locUvTile_     = GetShaderLocation(shader_, "uvTile");
+    locRoomMin_    = GetShaderLocation(shader_, "roomMin");
+    locRoomMax_    = GetShaderLocation(shader_, "roomMax");
+
+    SetSurface(0.0f, 1.0f, {1.0f, 1.0f});
+}
+
+LightingSystem::~LightingSystem()
+{
+    UnloadShader(shader_);
+}
+
+void LightingSystem::SetLights(const std::vector<PointLight>& lights)
+{
+    const int count = std::min(static_cast<int>(lights.size()), MaxLights);
+    Vector3 pos[MaxLights]{};
+    Vector3 col[MaxLights]{};
+    for (int i = 0; i < count; ++i) {
+        pos[i] = lights[i].position;
+        col[i] = lights[i].color;
+    }
+    SetShaderValue(shader_, locLightCount_, &count, SHADER_UNIFORM_INT);
+    SetShaderValueV(shader_, locLightPos_, pos, SHADER_UNIFORM_VEC3, MaxLights);
+    SetShaderValueV(shader_, locLightColor_, col, SHADER_UNIFORM_VEC3, MaxLights);
+}
+
+void LightingSystem::SetViewPosition(Vector3 eye)
+{
+    SetShaderValue(shader_, locViewPos_, &eye, SHADER_UNIFORM_VEC3);
+}
+
+void LightingSystem::SetRoomBounds(Vector3 min, Vector3 max)
+{
+    SetShaderValue(shader_, locRoomMin_, &min, SHADER_UNIFORM_VEC3);
+    SetShaderValue(shader_, locRoomMax_, &max, SHADER_UNIFORM_VEC3);
+}
+
+void LightingSystem::SetSurface(float emissive, float glow, Vector2 uvTile)
+{
+    if (emissive != lastEmissive_) {
+        SetShaderValue(shader_, locEmissive_, &emissive, SHADER_UNIFORM_FLOAT);
+        lastEmissive_ = emissive;
+    }
+    if (glow != lastGlow_) {
+        SetShaderValue(shader_, locGlow_, &glow, SHADER_UNIFORM_FLOAT);
+        lastGlow_ = glow;
+    }
+    if (uvTile.x != lastTile_.x || uvTile.y != lastTile_.y) {
+        SetShaderValue(shader_, locUvTile_, &uvTile, SHADER_UNIFORM_VEC2);
+        lastTile_ = uvTile;
+    }
+}

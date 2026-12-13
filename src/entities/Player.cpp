@@ -1,0 +1,74 @@
+#include "entities/Player.h"
+
+#include "raymath.h"
+
+#include <cmath>
+
+Player::Player(Vector3 feetPosition, float yawDeg) : feet_(feetPosition), yaw_(yawDeg * DEG2RAD)
+{
+    camera_.up = {0, 1, 0};
+    camera_.fovy = 68.0f;
+    camera_.projection = CAMERA_PERSPECTIVE;
+    RefreshCamera();
+}
+
+void Player::Update(float dt, const std::vector<BoundingBox>& colliders, const BoundingBox& room)
+{
+    if (IsCursorHidden()) {
+        const Vector2 mouse = GetMouseDelta();
+        yaw_ += mouse.x * 0.0022f;
+        pitch_ = Clamp(pitch_ - mouse.y * 0.0022f, -1.45f, 1.45f);
+    }
+
+    Vector3 move{0, 0, 0};
+    const Vector3 forward{std::sin(yaw_), 0, -std::cos(yaw_)};
+    const Vector3 right{std::cos(yaw_), 0, std::sin(yaw_)};
+    if (IsKeyDown(KEY_W)) move = Vector3Add(move, forward);
+    if (IsKeyDown(KEY_S)) move = Vector3Subtract(move, forward);
+    if (IsKeyDown(KEY_D)) move = Vector3Add(move, right);
+    if (IsKeyDown(KEY_A)) move = Vector3Subtract(move, right);
+
+    const bool moving = Vector3Length(move) > 0.0f;
+    if (moving) {
+        const float speed = IsKeyDown(KEY_LEFT_SHIFT) ? 4.2f : 2.2f;
+        move = Vector3Scale(Vector3Normalize(move), speed * dt);
+        // Move one axis at a time so we slide along obstacles instead of sticking.
+        const Vector3 tryX{feet_.x + move.x, feet_.y, feet_.z};
+        if (!Blocked(tryX, colliders, room)) feet_ = tryX;
+        const Vector3 tryZ{feet_.x, feet_.y, feet_.z + move.z};
+        if (!Blocked(tryZ, colliders, room)) feet_ = tryZ;
+        bobTime_ += dt * (IsKeyDown(KEY_LEFT_SHIFT) ? 11.0f : 8.0f);
+    }
+    RefreshCamera();
+}
+
+void Player::LookAt(Vector3 eye, Vector3 target)
+{
+    feet_ = {eye.x, 0.0f, eye.z};
+    const Vector3 dir = Vector3Normalize(Vector3Subtract(target, eye));
+    yaw_ = std::atan2(dir.x, -dir.z);
+    pitch_ = std::asin(dir.y);
+    camera_.position = eye;
+    camera_.target = target;
+}
+
+bool Player::Blocked(Vector3 feet, const std::vector<BoundingBox>& colliders, const BoundingBox& room) const
+{
+    if (feet.x < room.min.x + Radius || feet.x > room.max.x - Radius) return true;
+    if (feet.z < room.min.z + Radius || feet.z > room.max.z - Radius) return true;
+    for (const BoundingBox& b : colliders) {
+        if (feet.x > b.min.x - Radius && feet.x < b.max.x + Radius &&
+            feet.z > b.min.z - Radius && feet.z < b.max.z + Radius) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void Player::RefreshCamera()
+{
+    const float bob = std::sin(bobTime_) * 0.025f;
+    camera_.position = {feet_.x, feet_.y + EyeHeight + bob, feet_.z};
+    const Vector3 look{std::cos(pitch_) * std::sin(yaw_), std::sin(pitch_), -std::cos(pitch_) * std::cos(yaw_)};
+    camera_.target = Vector3Add(camera_.position, look);
+}
