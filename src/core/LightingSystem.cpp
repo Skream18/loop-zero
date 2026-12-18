@@ -1,5 +1,7 @@
 #include "core/LightingSystem.h"
 
+#include "raymath.h"
+
 #include <algorithm>
 
 namespace {
@@ -48,6 +50,14 @@ uniform vec3  roomMin;
 uniform vec3  roomMax;
 uniform float freeze;
 uniform float mood;
+uniform vec3  sunDir;
+uniform vec3  sunColor;
+uniform vec3  ambSky;
+uniform vec3  ambGround;
+uniform vec3  fogColor;
+uniform float fogDensity;
+uniform float aoAmount;
+uniform float fogScale;
 out vec4 finalColor;
 
 vec3 toLinear(vec3 c) { return pow(c, vec3(2.2)); }
@@ -63,7 +73,9 @@ void main() {
     if (dot(N, V) < 0.0) N = -N;      // two-sided surfaces
 
     // Ambient: a bit of light bouncing off the ceiling and floor.
-    vec3 light = mix(vec3(0.115, 0.108, 0.098), vec3(0.105, 0.100, 0.092), N.y * 0.5 + 0.5);
+    vec3 light = mix(ambGround, ambSky, N.y * 0.5 + 0.5);
+    // Sunlight (outdoor areas).
+    light += sunColor * max(dot(N, sunDir), 0.0);
     vec3 spec  = vec3(0.0);
 
     for (int i = 0; i < MAX_LIGHTS; ++i) {
@@ -89,13 +101,14 @@ void main() {
     ao *= 1.0 - 0.45 * (1.0 - smoothstep(0.0, 0.6, dWall)) * (1.0 - smoothstep(0.0, 0.6, dFloor));
     ao *= 1.0 - 0.35 * (1.0 - smoothstep(0.0, 0.5, dWall)) * (1.0 - smoothstep(0.0, 0.5, dCeil));
     ao *= mix(0.62, 1.0, smoothstep(0.0, 0.55, dFloor));
+    ao = mix(1.0, ao, aoAmount);
 
     vec3 col = albedo * light * ao + spec * 0.05 * ao;
     col = mix(col, albedo * glow, clamp(emissive, 0.0, 1.0));
 
     // Light haze in the air.
     float dist = length(viewPos - p);
-    col = mix(col, vec3(0.045, 0.042, 0.038), 1.0 - exp(-dist * dist * 0.0012));
+    col = mix(col, fogColor, (1.0 - exp(-dist * dist * fogDensity)) * fogScale);
 
     // Slight warm grade, tone map, back to sRGB.
     col *= vec3(1.04, 1.0, 0.93);
@@ -126,6 +139,15 @@ LightingSystem::LightingSystem()
     locRoomMax_    = GetShaderLocation(shader_, "roomMax");
     locFreeze_     = GetShaderLocation(shader_, "freeze");
     locMood_       = GetShaderLocation(shader_, "mood");
+    locSunDir_     = GetShaderLocation(shader_, "sunDir");
+    locSunColor_   = GetShaderLocation(shader_, "sunColor");
+    locAmbSky_     = GetShaderLocation(shader_, "ambSky");
+    locAmbGround_  = GetShaderLocation(shader_, "ambGround");
+    locFogColor_   = GetShaderLocation(shader_, "fogColor");
+    locFogDensity_ = GetShaderLocation(shader_, "fogDensity");
+    locAo_         = GetShaderLocation(shader_, "aoAmount");
+    locFogScale_   = GetShaderLocation(shader_, "fogScale");
+    SetEnvironment(Environment::Classroom());
     SetMood(1.0f);
 
     SetSurface(0.0f, 1.0f, {1.0f, 1.0f});
@@ -155,6 +177,18 @@ void LightingSystem::SetFreeze(float amount)
     SetShaderValue(shader_, locFreeze_, &amount, SHADER_UNIFORM_FLOAT);
 }
 
+void LightingSystem::SetEnvironment(const Environment& e)
+{
+    const Vector3 sun = Vector3Normalize(e.sunDir);
+    SetShaderValue(shader_, locSunDir_, &sun, SHADER_UNIFORM_VEC3);
+    SetShaderValue(shader_, locSunColor_, &e.sunColor, SHADER_UNIFORM_VEC3);
+    SetShaderValue(shader_, locAmbSky_, &e.ambientSky, SHADER_UNIFORM_VEC3);
+    SetShaderValue(shader_, locAmbGround_, &e.ambientGround, SHADER_UNIFORM_VEC3);
+    SetShaderValue(shader_, locFogColor_, &e.fogColor, SHADER_UNIFORM_VEC3);
+    SetShaderValue(shader_, locFogDensity_, &e.fogDensity, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(shader_, locAo_, &e.ao, SHADER_UNIFORM_FLOAT);
+}
+
 void LightingSystem::SetMood(float brightness)
 {
     SetShaderValue(shader_, locMood_, &brightness, SHADER_UNIFORM_FLOAT);
@@ -171,8 +205,12 @@ void LightingSystem::SetRoomBounds(Vector3 min, Vector3 max)
     SetShaderValue(shader_, locRoomMax_, &max, SHADER_UNIFORM_VEC3);
 }
 
-void LightingSystem::SetSurface(float emissive, float glow, Vector2 uvTile)
+void LightingSystem::SetSurface(float emissive, float glow, Vector2 uvTile, float fogScale)
 {
+    if (fogScale != lastFog_) {
+        SetShaderValue(shader_, locFogScale_, &fogScale, SHADER_UNIFORM_FLOAT);
+        lastFog_ = fogScale;
+    }
     if (emissive != lastEmissive_) {
         SetShaderValue(shader_, locEmissive_, &emissive, SHADER_UNIFORM_FLOAT);
         lastEmissive_ = emissive;

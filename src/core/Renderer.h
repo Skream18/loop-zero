@@ -10,6 +10,7 @@ struct Surface {
     Vector2 tile{1.0f, 1.0f};            // texture repeats
     float emissive = 0.0f;               // 0 lit, 1 self-lit
     float glow = 1.0f;                   // brightness when self-lit
+    float fog = 1.0f;                    // 0 = ignore haze (the sky itself)
 };
 
 class Renderer {

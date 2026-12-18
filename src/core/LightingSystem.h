@@ -10,6 +10,19 @@ struct PointLight {
     Vector3 color;   // linear RGB, can be above 1 for bright lamps
 };
 
+// The light of a place: sun, sky bounce, haze, and how much corner shading.
+struct Environment {
+    Vector3 sunDir{0, 1, 0};
+    Vector3 sunColor{0, 0, 0};
+    Vector3 ambientSky{0.105f, 0.100f, 0.092f};
+    Vector3 ambientGround{0.115f, 0.108f, 0.098f};
+    Vector3 fogColor{0.045f, 0.042f, 0.038f};
+    float fogDensity = 0.0012f;
+    float ao = 1.0f;
+
+    static Environment Classroom() { return {}; }
+};
+
 class LightingSystem {
 public:
     static constexpr int MaxLights = 12;
@@ -29,7 +42,8 @@ public:
     //  emissive: 0 = lit normally, 1 = glows by itself (lamps, screens)
     //  glow:     brightness of the glowing part
     //  uvTile:   how many times the texture repeats
-    void SetSurface(float emissive, float glow, Vector2 uvTile);
+    void SetSurface(float emissive, float glow, Vector2 uvTile, float fogScale = 1.0f);
+    void SetEnvironment(const Environment& env);
 
     // Screen-wide colour grade: 0 = normal, 1 = frozen-time grey.
     void SetFreeze(float amount);
@@ -39,6 +53,9 @@ private:
     Shader shader_{};
     int locViewPos_ = -1, locLightCount_ = -1, locLightPos_ = -1, locLightColor_ = -1;
     int locEmissive_ = -1, locGlow_ = -1, locUvTile_ = -1, locRoomMin_ = -1, locRoomMax_ = -1, locFreeze_ = -1, locMood_ = -1;
+    int locSunDir_ = -1, locSunColor_ = -1, locAmbSky_ = -1, locAmbGround_ = -1, locFogColor_ = -1;
+    int locFogDensity_ = -1, locAo_ = -1, locFogScale_ = -1;
+    float lastFog_ = -1.0f;
 
     // Cached so we only talk to the GPU when something actually changes.
     float lastEmissive_ = -1.0f, lastGlow_ = -1.0f;

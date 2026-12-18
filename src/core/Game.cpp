@@ -10,6 +10,7 @@
 #include "entities/Player.h"
 #include "gameplay/Ability.h"
 #include "actors/Echo.h"
+#include "areas/Area.h"
 #include "audio/AudioManager.h"
 #include "gameplay/CharacterSwitcher.h"
 #include "gameplay/GlitchDirector.h"
@@ -86,6 +87,15 @@ Game::Game(const TestOptions& options) : test_(options)
     switcher_  = std::make_unique<CharacterSwitcher>();
     puzzles_   = std::make_unique<PuzzleManager>();
 
+    // The campus areas around the classroom (built from the reference photos).
+    areaTextures_ = std::make_unique<AreaTextures>();
+    areaKit_      = std::make_unique<AreaKit>(*renderer_, *areaTextures_, *textures_);
+    areas_.push_back(std::make_unique<CricketGround>(*areaTextures_));
+    areas_.push_back(std::make_unique<SportsComplex>(*areaTextures_));
+    areas_.push_back(std::make_unique<Basement>(*areaTextures_));
+    areas_.push_back(std::make_unique<AcademicBlock>(*areaTextures_));
+    areas_.push_back(std::make_unique<BusStand>(*areaTextures_));
+
     // Screenshot runs must never touch the real save file.
     journal_ = std::make_unique<Journal>(test_.shotPreset >= 0 ? std::string() : mode_->SaveFile());
     journal_->Load();
@@ -125,6 +135,7 @@ Game::Game(const TestOptions& options) : test_(options)
 
     ApplyCameraPreset(test_.shotPreset >= 0 ? test_.shotPreset : kStartPreset);
     if (test_.possess >= 0) switcher_->SwitchTo(test_.possess, *world_);
+    if (test_.area > 0) EnterArea(test_.area - 1);
     for (char c : test_.power) {
         if (c == 'f') classroom_->SetPower(Power::Fans, false);
         if (c == 'p') classroom_->SetPower(Power::Projector, false);
@@ -140,6 +151,9 @@ Game::~Game()
 {
     // Free GPU resources before the window (and its OpenGL context) goes away.
     world_.reset();
+    areas_.clear();
+    areaKit_.reset();
+    areaTextures_.reset();
     audio_.reset();
     conversation_.reset();
     sandbox_.reset();
@@ -169,6 +183,7 @@ void Game::SetCursorFree(bool free) const
 
 void Game::OnLoopReset(int newLoop)
 {
+    if (area_ >= 0) EnterArea(-1);   // every loop starts back in the classroom
     // Runs before the cast is rebuilt: release whoever you were controlling.
     if (switcher_->Current()) switcher_->Release(*world_);
     switcher_->Forget();
@@ -428,6 +443,11 @@ void Game::HandleInput(float dt)
         hud_->Toast("Memory wiped. Restart the game for a fresh first loop.");
     }
     if (IsKeyPressed(KEY_P)) TakeScreenshot("period_zero.png");
+    // Preview the campus areas: F1 classroom, F2-F6 the five areas.
+    const int areaKeys[6] = {KEY_F1, KEY_F2, KEY_F3, KEY_F4, KEY_F5, KEY_F6};
+    for (int i = 0; i < 6; ++i)
+        if (IsKeyPressed(areaKeys[i]) && i - 1 != area_) EnterArea(i - 1);
+    if (area_ >= 0) return;   // classroom actions only work in the classroom (areas are linked up later)
 
     const bool running = loop_->GetPhase() == LoopManager::Phase::Running;
     if (!running) return;
@@ -571,11 +591,21 @@ void Game::Update(float dt)
     const bool locked = conversation_ || overlay_ != Overlay::None || w.fadeSeconds > 0.0f;
     if (test_.shotPreset < 0 && !locked && loop_->GetPhase() == LoopManager::Phase::Running) {
         // Walk freely between (and through) the benches; only the walls stop you.
-        player_->Update(dt, {}, classroom_->Bounds());
+        if (area_ >= 0) {
+            const Area& a = *areas_[static_cast<size_t>(area_)];
+            player_->Update(dt, a.Colliders(), a.Bounds());
+        } else {
+            player_->Update(dt, {}, classroom_->Bounds());   // walk freely between the benches
+        }
     }
 
     UpdateSound(dt);
-    lighting_->SetLights(classroom_->Lights());
+    if (area_ >= 0) {
+        areas_[static_cast<size_t>(area_)]->Update(dt);
+        lighting_->SetLights(areas_[static_cast<size_t>(area_)]->Lights());
+    } else {
+        lighting_->SetLights(classroom_->Lights());
+    }
     lighting_->SetViewPosition(player_->GetEye());
     float freeze = loop_->FreezeAmount();
     if (classroom_->Glitching()) freeze = std::max(freeze, 0.5f + 0.5f * std::sin(static_cast<float>(GetTime()) * 23.0f));
@@ -589,6 +619,18 @@ void Game::Draw() const
 
     BeginMode3D(player_->GetCamera());
     rlDisableBackfaceCulling();       // the shader lights both sides of thin panels
+    if (area_ >= 0) {
+        const Area& a = *areas_[static_cast<size_t>(area_)];
+        rlDisableDepthMask();
+        a.DrawSky(*areaKit_, player_->GetEye());
+        rlEnableDepthMask();
+        a.Draw(*areaKit_);
+        rlDisableDepthMask();
+        a.DrawTransparent(*areaKit_);
+        rlEnableDepthMask();
+        rlEnableBackfaceCulling();
+        EndMode3D();
+    } else {
     classroom_->Draw(*renderer_);
     cast_->Draw(*renderer_);
     sandbox_->Draw(*renderer_);
@@ -600,6 +642,7 @@ void Game::Draw() const
     rlEnableBackfaceCulling();
     DrawXray();
     EndMode3D();
+    }
 
     const World& w = *world_;
     HudState s;
@@ -798,4 +841,26 @@ void Game::UpdateSound(float dt)
     const float door = cast_->DoorOpen();
     if (door > 0.05f && lastDoor_ <= 0.05f) a.Play(Sfx::DoorCreak, {6.0f, 1.0f, 3.4f}, 0.8f);
     lastDoor_ = door;
+}
+
+// ------------------------------------------------------------------- areas
+void Game::EnterArea(int index)
+{
+    area_ = index;
+    if (index < 0) {
+        lighting_->SetEnvironment(Environment::Classroom());
+        const BoundingBox b = classroom_->Bounds();
+        lighting_->SetRoomBounds(b.min, b.max);
+        if (test_.shotPreset < 0) ApplyCameraPreset(kStartPreset);
+        hud_->Toast("Classroom");
+        return;
+    }
+    const Area& a = *areas_[static_cast<size_t>(index)];
+    lighting_->SetEnvironment(a.Light());
+    const BoundingBox b = a.Bounds();
+    lighting_->SetRoomBounds(b.min, b.max);
+    if (switcher_->Current()) switcher_->Release(*world_);
+    conversation_.reset();
+    player_->LookAt(a.SpawnEye(), a.SpawnTarget());
+    hud_->Toast(a.Name());
 }

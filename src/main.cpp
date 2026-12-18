@@ -38,6 +38,7 @@ int main(int argc, char** argv)
         else if (std::strcmp(argv[i], "--mode") == 0 && more) o.mode = std::atoi(argv[++i]);
         else if (std::strcmp(argv[i], "--flags") == 0 && more) o.flags = argv[++i];
         else if (std::strcmp(argv[i], "--loop") == 0 && more) o.loop = std::atoi(argv[++i]);
+        else if (std::strcmp(argv[i], "--area") == 0 && more) o.area = std::atoi(argv[++i]);
     }
 
     SetConfigFlags(FLAG_MSAA_4X_HINT | FLAG_VSYNC_HINT | FLAG_WINDOW_RESIZABLE);

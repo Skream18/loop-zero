@@ -32,6 +32,9 @@ class PowerSet;
 class GlitchDirector;
 class GameMode;
 class AudioManager;
+class Area;
+class AreaKit;
+class AreaTextures;
 
 struct TestOptions {
     int shotPreset = -1;      // >= 0: screenshot mode
@@ -44,6 +47,7 @@ struct TestOptions {
     int mode = 0;             // index into AllModes()
     std::string flags;        // comma-separated loop flags/knowledge to pre-set (testing)
     int loop = 1;             // start at this loop number (testing)
+    int area = 0;             // 0 = classroom, 1-5 = campus areas (testing)
 };
 
 class Game : public LoopListener {
@@ -74,6 +78,7 @@ private:
     void FallAsleep();
     void Draw() const;
     void UpdateSound(float dt);
+    void EnterArea(int index);   // -1 = back to the classroom
     void ApplyCameraPreset(int index);
     void SetCursorFree(bool free) const;
     void StartEnding(const std::string& title, const std::string& text, bool story);
@@ -126,4 +131,8 @@ private:
     std::unique_ptr<GlitchDirector> glitch_;
     std::unique_ptr<GameMode> mode_;
     std::unique_ptr<AudioManager> audio_;
+    std::unique_ptr<AreaTextures> areaTextures_;
+    std::unique_ptr<AreaKit> areaKit_;
+    std::vector<std::unique_ptr<Area>> areas_;
+    int area_ = -1;                // which campus area you are in (-1 = the classroom)
 };

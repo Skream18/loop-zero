@@ -24,7 +24,7 @@ void Renderer::Draw(Shape shape, const Matrix& world, Color tint, const Surface&
 
 void Renderer::DrawMesh(const Mesh& mesh, const Matrix& world, Color tint, const Surface& surface)
 {
-    lighting_.SetSurface(surface.emissive, surface.glow, surface.tile);
+    lighting_.SetSurface(surface.emissive, surface.glow, surface.tile, surface.fog);
     material_.maps[MATERIAL_MAP_DIFFUSE].texture = surface.texture ? *surface.texture : white_;
     material_.maps[MATERIAL_MAP_DIFFUSE].color = tint;
     ::DrawMesh(mesh, material_, world);
