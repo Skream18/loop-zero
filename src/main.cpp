@@ -39,6 +39,12 @@ int main(int argc, char** argv)
         else if (std::strcmp(argv[i], "--flags") == 0 && more) o.flags = argv[++i];
         else if (std::strcmp(argv[i], "--loop") == 0 && more) o.loop = std::atoi(argv[++i]);
         else if (std::strcmp(argv[i], "--area") == 0 && more) o.area = std::atoi(argv[++i]);
+        else if (std::strcmp(argv[i], "--spot") == 0 && i + 3 < argc) {
+            o.hasSpot = true;
+            o.spotX = static_cast<float>(std::atof(argv[++i]));
+            o.spotZ = static_cast<float>(std::atof(argv[++i]));
+            o.spotYaw = static_cast<float>(std::atof(argv[++i]));
+        }
     }
 
     SetConfigFlags(FLAG_MSAA_4X_HINT | FLAG_VSYNC_HINT | FLAG_WINDOW_RESIZABLE);

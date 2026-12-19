@@ -35,6 +35,8 @@ class AudioManager;
 class Area;
 class AreaKit;
 class AreaTextures;
+class Crowd;
+class NPC;
 
 struct TestOptions {
     int shotPreset = -1;      // >= 0: screenshot mode
@@ -48,6 +50,8 @@ struct TestOptions {
     std::string flags;        // comma-separated loop flags/knowledge to pre-set (testing)
     int loop = 1;             // start at this loop number (testing)
     int area = 0;             // 0 = classroom, 1-5 = campus areas (testing)
+    bool hasSpot = false;     // --spot x z yaw: stand here at the start (testing)
+    float spotX = 0, spotZ = 0, spotYaw = 0;
 };
 
 class Game : public LoopListener {
@@ -79,6 +83,7 @@ private:
     void Draw() const;
     void UpdateSound(float dt);
     void EnterArea(int index);   // -1 = back to the classroom
+    void StartConversation(NPC& npc);
     void ApplyCameraPreset(int index);
     void SetCursorFree(bool free) const;
     void StartEnding(const std::string& title, const std::string& text, bool story);
@@ -134,5 +139,6 @@ private:
     std::unique_ptr<AreaTextures> areaTextures_;
     std::unique_ptr<AreaKit> areaKit_;
     std::vector<std::unique_ptr<Area>> areas_;
+    std::unique_ptr<Crowd> crowd_;      // the people walking around the campus areas
     int area_ = -1;                // which campus area you are in (-1 = the classroom)
 };

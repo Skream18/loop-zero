@@ -11,6 +11,7 @@
 #include "gameplay/Ability.h"
 #include "actors/Echo.h"
 #include "areas/Area.h"
+#include "areas/Crowd.h"
 #include "audio/AudioManager.h"
 #include "gameplay/CharacterSwitcher.h"
 #include "gameplay/GlitchDirector.h"
@@ -90,6 +91,7 @@ Game::Game(const TestOptions& options) : test_(options)
     // The campus areas around the classroom (built from the reference photos).
     areaTextures_ = std::make_unique<AreaTextures>();
     areaKit_      = std::make_unique<AreaKit>(*renderer_, *areaTextures_, *textures_);
+    crowd_        = std::make_unique<Crowd>(*textures_);
     areas_.push_back(std::make_unique<CricketGround>(*areaTextures_));
     areas_.push_back(std::make_unique<SportsComplex>(*areaTextures_));
     areas_.push_back(std::make_unique<Basement>(*areaTextures_));
@@ -123,7 +125,8 @@ Game::Game(const TestOptions& options) : test_(options)
         for (size_t a = 0, b; (b = f.find(',', a)) != std::string::npos; a = b + 1) {
             const std::string k = f.substr(a, b - a);
             if (k.empty()) continue;
-            if (k == "xray") world_->xraySeconds = 999.0f;
+            if (k == "pause") overlay_ = Overlay::Pause;
+            else if (k == "xray") world_->xraySeconds = 999.0f;
             else if (k[0] == '!') journal_->SetLoopFlag(k.substr(1));
             else journal_->AddOnce(k, 1, "11:00", "(test) " + k);
         }
@@ -136,6 +139,7 @@ Game::Game(const TestOptions& options) : test_(options)
     ApplyCameraPreset(test_.shotPreset >= 0 ? test_.shotPreset : kStartPreset);
     if (test_.possess >= 0) switcher_->SwitchTo(test_.possess, *world_);
     if (test_.area > 0) EnterArea(test_.area - 1);
+    if (test_.hasSpot) player_->Teleport({test_.spotX, 0, test_.spotZ}, test_.spotYaw);
     for (char c : test_.power) {
         if (c == 'f') classroom_->SetPower(Power::Fans, false);
         if (c == 'p') classroom_->SetPower(Power::Projector, false);
@@ -152,6 +156,7 @@ Game::~Game()
     // Free GPU resources before the window (and its OpenGL context) goes away.
     world_.reset();
     areas_.clear();
+    crowd_.reset();
     areaKit_.reset();
     areaTextures_.reset();
     audio_.reset();
@@ -412,9 +417,10 @@ void Game::HandleInput(float dt)
     if (overlay_ == Overlay::Drawing) { UpdateDrawing(); return; }
     if (overlay_ == Overlay::Switches) { UpdateSwitchMenu(); return; }
     if (overlay_ == Overlay::Pause) {
-        if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_ONE)) { overlay_ = Overlay::None; SetCursorFree(false); }
-        if (IsKeyPressed(KEY_TWO)) { backToMenu_ = true; quit_ = true; }
-        if (IsKeyPressed(KEY_THREE)) quit_ = true;
+        const int hit = IsMouseButtonPressed(MOUSE_BUTTON_LEFT) ? hud_->PauseHit(GetMousePosition()) : -1;
+        if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_ONE) || hit == 0) { overlay_ = Overlay::None; SetCursorFree(false); }
+        if (IsKeyPressed(KEY_TWO) || hit == 1) { backToMenu_ = true; quit_ = true; }   // back to the main menu
+        if (IsKeyPressed(KEY_THREE) || hit == 2) { backToMenu_ = false; quit_ = true; }   // close the whole program
         return;
     }
     if (conversation_) return;   // handled in UpdateConversation
@@ -447,7 +453,13 @@ void Game::HandleInput(float dt)
     const int areaKeys[6] = {KEY_F1, KEY_F2, KEY_F3, KEY_F4, KEY_F5, KEY_F6};
     for (int i = 0; i < 6; ++i)
         if (IsKeyPressed(areaKeys[i]) && i - 1 != area_) EnterArea(i - 1);
-    if (area_ >= 0) return;   // classroom actions only work in the classroom (areas are linked up later)
+    if (area_ >= 0) {
+        // Out and about: you can talk to the people around campus.
+        const bool talk = IsKeyPressed(KEY_E) || (test_.autoTalk && frame_ == 20);
+        if (talk && loop_->GetPhase() == LoopManager::Phase::Running)
+            if (NPC* npc = crowd_->TalkTarget(player_->GetCamera(), kTalkDistance)) StartConversation(*npc);
+        return;
+    }   // (the classroom actions only work in the classroom)
 
     const bool running = loop_->GetPhase() == LoopManager::Phase::Running;
     if (!running) return;
@@ -474,9 +486,7 @@ void Game::HandleInput(float dt)
     const bool talkPressed = IsKeyPressed(KEY_E) || (test_.autoTalk && frame_ == 20);
     if (talkPressed) {
         if (NPC* npc = cast_->TalkTarget(player_->GetCamera(), kTalkDistance)) {
-            conversation_ = std::make_unique<Conversation>(*npc, *journal_, loop_->Loop(), loop_->Clock().Elapsed());
-            SetCursorFree(true);
-            if (conversation_->Finished()) EndConversation();
+            StartConversation(*npc);
             return;
         }
         if (Interactable* it = sandbox_->Target(w)) it->Interact(w);
@@ -548,6 +558,7 @@ void Game::Update(float dt)
     if (loop_->WorldRuns()) {
         const float worldDt = dt * (fast ? kFastForward : 1.0f);
         classroom_->Update(worldDt);
+        if (area_ >= 0) crowd_->Update(worldDt, player_->GetEye());
         cast_->SetLoopMinute(loop_->Clock().Elapsed());
         if (mode_->Horror()) cast_->UpdateHorror(worldDt, player_->GetEye(), player_->Forward());
         else cast_->Update(worldDt, player_->GetEye());
@@ -593,7 +604,9 @@ void Game::Update(float dt)
         // Walk freely between (and through) the benches; only the walls stop you.
         if (area_ >= 0) {
             const Area& a = *areas_[static_cast<size_t>(area_)];
-            player_->Update(dt, a.Colliders(), a.Bounds());
+            std::vector<BoundingBox> solid = a.Colliders();
+            crowd_->CollectColliders(solid);
+            player_->Update(dt, solid, a.Bounds());
         } else {
             player_->Update(dt, {}, classroom_->Bounds());   // walk freely between the benches
         }
@@ -625,8 +638,10 @@ void Game::Draw() const
         a.DrawSky(*areaKit_, player_->GetEye());
         rlEnableDepthMask();
         a.Draw(*areaKit_);
+        crowd_->Draw(*renderer_);
         rlDisableDepthMask();
         a.DrawTransparent(*areaKit_);
+        crowd_->DrawTransparent(*renderer_);
         rlEnableDepthMask();
         rlEnableBackfaceCulling();
         EndMode3D();
@@ -657,7 +672,9 @@ void Game::Draw() const
     s.fastForward = IsKeyDown(KEY_F) && loop_->WorldRuns();
     s.journalUnlocked = journal_->Unlocked();
     s.journalUnread = journal_->HasUnread();
-    const NPC* npc = loop_->WorldRuns() ? cast_->LookedAt(player_->GetCamera(), kNameTagDistance) : nullptr;
+    const NPC* npc = !loop_->WorldRuns() ? nullptr
+                   : area_ >= 0 ? crowd_->LookedAt(player_->GetCamera(), kNameTagDistance)
+                                : cast_->LookedAt(player_->GetCamera(), kNameTagDistance);
     if (npc) {
         s.lookName = npc->Name().c_str();
         s.lookRole = npc->Role().c_str();
@@ -672,7 +689,7 @@ void Game::Draw() const
         for (size_t i = 0; i < p->Abilities().size() && i < 3; ++i)
             s.abilities.push_back({keys[i], p->Abilities()[i]->Name(), p->Abilities()[i]->CooldownFraction()});
     }
-    if (!npc || !s.canTalk) {
+    if ((!npc || !s.canTalk) && area_ < 0) {
         if (Interactable* it = sandbox_->Target(w)) s.prompt = it->Prompt(w);
     }
     if (const Prop* held = sandbox_->Held()) s.held = held->Name();
@@ -702,7 +719,7 @@ void Game::Draw() const
     if (ending_ && endingTime_ >= 9.0f)
         hud_->DrawEnding(endingTitle_, endingText_, endingTime_ - 9.0f, endingTime_ > 12.0f,
                          endingStory_ ? "Press Enter  -  a new semester begins" : "Press Enter to return to the menu");
-    if (overlay_ == Overlay::Pause) hud_->DrawPause();
+    if (overlay_ == Overlay::Pause) hud_->DrawPause(hud_->PauseHit(GetMousePosition()));
 
     if (conversation_) {
         hud_->DrawDialogue(conversation_->Speaker().Name(), conversation_->VisibleLine(), conversation_->ChoiceTexts(),
@@ -811,7 +828,8 @@ void Game::UpdateSound(float dt)
     if (!runs) return;
 
     // Mumbles for whoever is talking (louder for the lecture/your conversation, softer for chatter).
-    for (const auto& npc : cast_->All()) {
+    const auto& voices = area_ >= 0 ? crowd_->All() : cast_->All();
+    for (const auto& npc : voices) {
         if (!npc->IsVisible() || npc->Possessed()) continue;
         const Vector3 at = npc->HeadPosition();
         if (npc->IsSpeaking()) a.Voice(npc->Name(), at, dt, 1.0f);
@@ -847,6 +865,7 @@ void Game::UpdateSound(float dt)
 void Game::EnterArea(int index)
 {
     area_ = index;
+    crowd_->Enter(index);
     if (index < 0) {
         lighting_->SetEnvironment(Environment::Classroom());
         const BoundingBox b = classroom_->Bounds();
@@ -863,4 +882,11 @@ void Game::EnterArea(int index)
     conversation_.reset();
     player_->LookAt(a.SpawnEye(), a.SpawnTarget());
     hud_->Toast(a.Name());
+}
+
+void Game::StartConversation(NPC& npc)
+{
+    conversation_ = std::make_unique<Conversation>(npc, *journal_, loop_->Loop(), loop_->Clock().Elapsed());
+    SetCursorFree(true);
+    if (conversation_->Finished()) EndConversation();
 }

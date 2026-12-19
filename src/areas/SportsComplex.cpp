@@ -135,7 +135,4 @@ void SportsComplex::Draw(AreaKit& k) const
     // Cars parked by the building and a few students on the courts.
     k.Car({24, 0, -10}, 90, {240, 240, 238, 255});
     k.Car({28, 0, -10}, 90, {200, 200, 205, 255});
-    k.Person({-2, 0.1f, 4}, 20, {40, 40, 44, 255}, {30, 30, 34, 255});
-    k.Person({3, 0.1f, 0}, 200, {120, 40, 50, 255}, {40, 40, 60, 255});
-    k.Person({8, 0.1f, 9}, 110, {30, 34, 40, 255}, {30, 34, 40, 255});
 }

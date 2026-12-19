@@ -219,7 +219,10 @@ VoiceStyle StyleFor(const std::string& who)
     if (who == "Fahad Ahmed") return {0.9f, 0.16f};      // calm, unhurried
     if (who == "Sami Munir") return {1.04f, 0.12f};
     if (who == "???") return {0.55f, 0.2f};
-    return {0.95f, 0.13f};                               // the echo / anyone else
+    // Anyone else (the people around campus): a pitch and pace from their name.
+    unsigned h = 2166136261u;
+    for (char c : who) h = (h ^ static_cast<unsigned char>(c)) * 16777619u;
+    return {0.82f + 0.36f * static_cast<float>(h % 100) / 100.0f, 0.10f + 0.07f * static_cast<float>((h / 100) % 100) / 100.0f};
 }
 
 } // namespace

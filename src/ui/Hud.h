@@ -73,7 +73,9 @@ public:
     void DrawEnding(const std::string& title, const std::string& text, float time, bool canContinue,
                     const std::string& continueText) const;
     void DrawQuiz(const std::string& question, const std::string answers[3]) const;
-    void DrawPause() const;
+    void DrawPause(int hovered) const;
+    // Which pause button (0 Resume, 1 Main menu, 2 Exit game) is at this screen point, or -1.
+    int PauseHit(Vector2 point) const;
     void DrawDialogue(const std::string& speaker, const std::string& line, const std::vector<std::string>& choices,
                       int trust, bool revealing) const;
     void Toast(const std::string& text, float seconds = 3.5f);
