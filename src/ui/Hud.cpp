@@ -174,7 +174,7 @@ void Hud::Draw(const HudState& s) const
     // What's in your hand, and what you can do with what you look at.
     if (!s.held.empty()) Text(("Holding: " + s.held + "   (click throw, Q drop)").c_str(), w / 2 - 170, h - 120, 18, {230, 230, 230, 220});
     if (!s.prompt.empty() && !s.lookName && !s.inConversation) {
-        const std::string p = "E   " + s.prompt;
+        const std::string p = s.useKey + "   " + s.prompt;
         const float tw = Measure(p.c_str(), 20);
         DrawRectangleRounded({w / 2 - tw / 2 - 12, h / 2 + 40, tw + 24, 32}, 0.4f, 6, {255, 220, 150, 200});
         DrawTextEx(font_, p.c_str(), {w / 2 - tw / 2, h / 2 + 45}, 20, 1, {30, 25, 20, 255});
@@ -193,7 +193,8 @@ void Hud::Draw(const HudState& s) const
         Text(s.lookName, w / 2 - nw / 2, h / 2 + 40, 26, {255, 236, 190, 255});
         Text(s.lookRole, w / 2 - rw / 2, h / 2 + 70, 18, {215, 215, 215, 255});
         if (s.canTalk) {
-            const char* talk = "E   Talk";
+            const std::string talkText = s.useKey + "   Talk";
+            const char* talk = talkText.c_str();
             const float tw = Measure(talk, 20);
             DrawRectangleRounded({w / 2 - tw / 2 - 12, h / 2 + 104, tw + 24, 30}, 0.4f, 6, {255, 220, 150, 200});
             DrawTextEx(font_, talk, {w / 2 - tw / 2, h / 2 + 108}, 20, 1, {30, 25, 20, 255});
@@ -211,17 +212,29 @@ void Hud::Draw(const HudState& s) const
         const char* p = "Esc  Pause menu";
         Text(p, w - Measure(p, 20) - 24, s.journalUnlocked ? 46.0f : 20.0f, 20, {210, 210, 210, 200});
     }
+    DrawToast();
+
+    const std::string help = "WASD move  " + s.useKey + " use/talk  Z X C abilities  R wrestle  Hold G sleep  Hold " + s.timeKey +
+                             (s.journalUnlocked ? " time  J journal  N note  Esc pause" : " let time pass  Esc pause");
+    Text(help.c_str(), 20, h - 32, 17, {220, 220, 220, 200});
+}
+
+void Hud::Plain(const char* text, float x, float y, float size, Color color) const
+{
+    DrawTextEx(font_, text, {x, y}, size, 1, color);
+}
+
+std::vector<std::string> Hud::WrapText(const std::string& text, float maxWidth, float size) const { return Wrap(text, maxWidth, font_, size); }
+
+void Hud::DrawToast() const
+{
+    const float w = static_cast<float>(GetScreenWidth());
     if (toastTime_ > 0.0f) {
         const unsigned char a = static_cast<unsigned char>(255 * std::min(1.0f, toastTime_));
         const float tw = Measure(toast_.c_str(), 22);
         DrawRectangleRounded({w / 2 - tw / 2 - 18, 24, tw + 36, 40}, 0.4f, 6, {0, 0, 0, static_cast<unsigned char>(a * 0.6f)});
         Text(toast_.c_str(), w / 2 - tw / 2, 32, 22, {255, 225, 170, a});
     }
-
-    const char* help = s.journalUnlocked
-        ? "WASD move  E use/talk  Z X C abilities  R wrestle  Hold G sleep  Hold F time  J journal  N note  Esc pause"
-        : "WASD move  E use/talk  Z X C abilities  R wrestle  Hold G sleep  Hold F let time pass  Esc pause";
-    Text(help, 20, h - 32, 17, {220, 220, 220, 200});
 }
 
 void Hud::DrawSubtitle(const ScriptLine& line) const
@@ -384,13 +397,13 @@ namespace {
 Rectangle PauseButton(int i)
 {
     const float w = static_cast<float>(GetScreenWidth()), h = static_cast<float>(GetScreenHeight());
-    return {w / 2 - 190, h * 0.40f + i * 76.0f, 380, 60};
+    return {w / 2 - 190, h * 0.36f + i * 76.0f, 380, 60};
 }
 } // namespace
 
 int Hud::PauseHit(Vector2 point) const
 {
-    for (int i = 0; i < 3; ++i)
+    for (int i = 0; i < 4; ++i)
         if (CheckCollisionPointRec(point, PauseButton(i))) return i;
     return -1;
 }
@@ -401,9 +414,9 @@ void Hud::DrawPause(int hovered) const
     DrawRectangle(0, 0, static_cast<int>(w), static_cast<int>(h), {0, 0, 0, 170});
     const float tw = Measure("PAUSED", 56);
     Text("PAUSED", w / 2 - tw / 2, h * 0.22f, 56, {255, 230, 180, 255});
-    const char* labels[3] = {"Resume", "Main menu", "Exit game"};
-    const char* keys[3] = {"Esc", "2", "3"};
-    for (int i = 0; i < 3; ++i) {
+    const char* labels[4] = {"Resume", "Settings", "Main menu", "Exit game"};
+    const char* keys[4] = {"Esc", "2", "3", "4"};
+    for (int i = 0; i < 4; ++i) {
         const Rectangle r = PauseButton(i);
         const bool on = i == hovered;
         DrawRectangleRounded(r, 0.3f, 8, on ? Color{255, 220, 150, 235} : Color{255, 255, 255, 28});
@@ -413,7 +426,7 @@ void Hud::DrawPause(int hovered) const
         Text(keys[i], r.x + 18, r.y + 20, 18, on ? Color{80, 60, 40, 255} : Color{150, 150, 160, 255});
     }
     const char* note = "Main menu lets you pick another mode.  Exit game closes the program.";
-    Text(note, w / 2 - Measure(note, 18) / 2, h * 0.40f + 3 * 76.0f + 10, 18, {170, 170, 180, 255});
+    Text(note, w / 2 - Measure(note, 18) / 2, h * 0.36f + 4 * 76.0f + 10, 18, {170, 170, 180, 255});
 }
 
 void Hud::DrawSwitchMenu(const bool power[4]) const

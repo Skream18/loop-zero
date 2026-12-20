@@ -210,6 +210,89 @@ Wave SleepTone()
     return b.ToWave();
 }
 
+// A short knock: a noise click plus a ringing tone.
+Wave Knock(float tone, float ring, float noise, float length)
+{
+    Buffer b(length);
+    b.Add([=](float t) {
+        return synth::Noise() * std::exp(-t * 90.0f) * noise + std::sin(Tau * tone * t) * std::exp(-t * ring) +
+               std::sin(Tau * tone * 2.7f * t) * std::exp(-t * ring * 1.6f) * 0.4f;
+    });
+    b.Normalize(0.8f);
+    return b.ToWave();
+}
+
+// Two notes at once, like a real car horn.
+Wave Horn()
+{
+    Buffer b(0.55f);
+    b.Add([](float t) { return synth::Square(t * 392.0f) * 0.5f + synth::Square(t * 494.0f) * 0.5f; });
+    b.LowPass(2200.0f);
+    b.Envelope(0.02f, 0.08f);
+    b.Normalize(0.6f);
+    return b.ToWave();
+}
+
+Wave Crash()
+{
+    Buffer b(0.8f);
+    b.Add([](float t) {
+        return synth::Noise() * std::exp(-t * 9.0f) + std::sin(Tau * 70.0f * t) * std::exp(-t * 7.0f) * 1.2f +
+               std::sin(Tau * 611.0f * t) * std::exp(-t * 11.0f) * 0.3f + std::sin(Tau * 943.0f * t) * std::exp(-t * 14.0f) * 0.2f;
+    });
+    b.LowPass(3000.0f);
+    b.Normalize(0.95f);
+    return b.ToWave();
+}
+
+Wave Skid()
+{
+    Buffer b(0.5f);
+    b.Add([](float t) { return synth::Noise() * 0.6f + synth::Saw(t * (720.0f + 60.0f * std::sin(t * 50.0f))) * 0.3f; });
+    b.BandPass(1300.0f, 2.0f, 1.0f);
+    b.Envelope(0.05f, 0.2f);
+    b.Normalize(0.5f);
+    return b.ToWave();
+}
+
+Wave Ratchet()   // the mechanic's wrench
+{
+    Buffer b(0.9f);
+    b.Add([](float t) {
+        const float u = std::fmod(t, 0.09f);
+        return synth::Noise() * std::exp(-u * 160.0f) + std::sin(Tau * 1800.0f * u) * std::exp(-u * 90.0f) * 0.6f;
+    });
+    b.Envelope(0.01f, 0.2f);
+    b.Normalize(0.6f);
+    return b.ToWave();
+}
+
+Wave BirdSong()
+{
+    Buffer b(0.75f);
+    b.Add([](float t) {
+        float s = 0.0f;
+        for (int i = 0; i < 4; ++i) {   // four quick rising notes
+            const float u = t - i * 0.17f;
+            if (u < 0.0f || u > 0.11f) continue;
+            const float f = 2500.0f + 300.0f * (i % 2) + 9000.0f * u;
+            s += std::sin(Tau * f * u) * std::sin(u / 0.11f * 3.14159f);
+        }
+        return s;
+    });
+    b.Normalize(0.5f);
+    return b.ToWave();
+}
+
+Wave InsectTrill()
+{
+    Buffer b(0.6f);
+    b.Add([](float t) { return std::sin(Tau * 4300.0f * t) * (std::sin(Tau * 28.0f * t) > 0.0f ? 1.0f : 0.0f); });
+    b.Envelope(0.05f, 0.15f);
+    b.Normalize(0.35f);
+    return b.ToWave();
+}
+
 // Each character's voice: pitch and how fast they talk.
 struct VoiceStyle { float pitch; float rate; };
 VoiceStyle StyleFor(const std::string& who)
@@ -250,6 +333,20 @@ AudioManager::AudioManager()
     L(Sfx::Squeak, Squeak(), 4);
     L(Sfx::Sleep, SleepTone(), 1);
     L(Sfx::UiClick, Click(), 3);
+    L(Sfx::StoneHit, Knock(430.0f, 45.0f, 1.0f, 0.16f), 4);
+    L(Sfx::BottleHit, Knock(760.0f, 30.0f, 0.5f, 0.18f), 3);
+    L(Sfx::CanHit, Knock(1250.0f, 16.0f, 0.5f, 0.35f), 3);
+    L(Sfx::BallBounce, Knock(190.0f, 24.0f, 0.25f, 0.2f), 4);
+    L(Sfx::Pickup, Paper(), 2);
+    L(Sfx::Bird, BirdSong(), 4);
+    L(Sfx::Horn, Horn(), 2);
+    L(Sfx::Crash, Crash(), 3);
+    L(Sfx::VehicleDoor, Knock(120.0f, 22.0f, 0.8f, 0.25f), 2);
+    L(Sfx::Skid, Skid(), 2);
+    L(Sfx::Repair, Ratchet(), 1);
+    L(Sfx::Sip, Knock(300.0f, 9.0f, 0.15f, 0.3f), 2);
+    L(Sfx::Coins, Knock(2600.0f, 12.0f, 0.2f, 0.4f), 2);
+    L(Sfx::Insect, InsectTrill(), 4);
     const float formants[5][2] = {{800, 1200}, {500, 1900}, {320, 2300}, {500, 900}, {350, 800}};
     for (int i = 0; i < 5; ++i) Load(syllables_[i], Syllable(formants[i][0], formants[i][1]), 6);
 
@@ -295,7 +392,7 @@ void AudioManager::PlayFrom(Pool& pool, Vector3 at, float volume, float pitch, b
         const float side = d > 0.01f ? Vector3DotProduct(right, Vector3Scale(to, 1.0f / d)) : 0.0f;
         pan = 0.5f - 0.4f * side;                     // raylib: 1 = left, 0 = right
     }
-    SetSoundVolume(s, Clamp(volume, 0.0f, 1.0f));
+    SetSoundVolume(s, Clamp(volume * sfxVolume_, 0.0f, 1.0f));
     SetSoundPitch(s, pitch);
     SetSoundPan(s, pan);
     PlaySound(s);
@@ -343,10 +440,58 @@ void AudioManager::UpdateAmbience(float fanLevel, bool acOn, bool horror, bool f
             roomPhase_[3] += dt * 0.13f;
             if (horror) s += std::sin(roomPhase_[2] * Tau) * 0.05f * (0.6f + 0.4f * std::sin(roomPhase_[3] * Tau));
             if (frozen) s *= 0.15f;                     // time stops: the room goes quiet
-            buf[i] = static_cast<short>(Clamp(s, -1.0f, 1.0f) * 32000.0f);
+            buf[i] = static_cast<short>(Clamp(s * ambientVolume_, -1.0f, 1.0f) * 32000.0f);
         }
         for (float& p : roomPhase_) p -= std::floor(p);
         UpdateAudioStream(room_, buf, RoomChunk);
+    }
+}
+
+// A pulsing low tone whose speed follows the engine.
+float AudioManager::EngineSample()
+{
+    engineLevel_ += (engineWant_ - engineLevel_) * 0.0004f;
+    if (engineLevel_ < 0.002f) return 0.0f;
+    const float want = engineHeavy_ ? 22.0f + 48.0f * engineRpm_ : 30.0f + 95.0f * engineRpm_;
+    engineHz_ += (want - engineHz_) * 0.0006f;
+    enginePhase_ += engineHz_ / synth::SampleRate;
+    enginePhase_ -= std::floor(enginePhase_);
+    engineNoise_ += 0.12f * (synth::Noise() - engineNoise_);
+    const float p = enginePhase_ * Tau;
+    const float tone = std::sin(p) * 0.5f + std::sin(p * 2.0f + 0.4f) * 0.35f + std::sin(p * 3.0f) * 0.18f + std::sin(p * 0.5f) * 0.25f;
+    return (tone * (0.75f + 0.25f * engineLoad_) + engineNoise_ * (0.35f + 0.5f * engineLoad_)) * 0.22f * engineLevel_;
+}
+
+void AudioManager::UpdateOutdoors(float dt, float night)
+{
+    if (!ready_) return;
+    while (IsAudioStreamProcessed(room_)) {
+        short buf[RoomChunk];
+        for (int i = 0; i < RoomChunk; ++i) {
+            wind_ += 0.035f * (synth::Noise() - wind_);          // airy noise
+            rumble_ += 0.006f * (synth::Noise() - rumble_);      // far-away engines
+            gust_ += 0.11f / synth::SampleRate;
+            gust_ -= std::floor(gust_);
+            const float gusts = 0.5f + 0.35f * std::sin(gust_ * Tau) + 0.15f * std::sin(gust_ * 3.0f * Tau);
+            const float s = wind_ * 0.5f * gusts + rumble_ * 1.1f * (1.0f - 0.6f * night);
+            buf[i] = static_cast<short>(Clamp(s * ambientVolume_ + EngineSample() * sfxVolume_, -1.0f, 1.0f) * 32000.0f);
+        }
+        UpdateAudioStream(room_, buf, RoomChunk);
+    }
+    // Somewhere around you, never right on top of you.
+    auto around = [this](float nearest, float farthest, float height) {
+        const float a = Rand(0.0f, Tau), d = Rand(nearest, farthest);
+        return Vector3{eye_.x + std::cos(a) * d, eye_.y + height, eye_.z + std::sin(a) * d};
+    };
+    birdTimer_ -= dt;
+    if (birdTimer_ <= 0.0f) {
+        birdTimer_ = Rand(1.5f, 6.0f);
+        if (night < 0.5f) Play(Sfx::Bird, around(3.0f, 8.0f, 2.5f), 0.9f * ambientVolume_, Rand(0.8f, 1.25f));
+    }
+    insectTimer_ -= dt;
+    if (insectTimer_ <= 0.0f) {
+        insectTimer_ = Rand(0.5f, 1.4f);
+        if (night > 0.5f) Play(Sfx::Insect, around(2.5f, 7.0f, -1.2f), 0.7f * ambientVolume_, Rand(0.92f, 1.08f));
     }
 }
 

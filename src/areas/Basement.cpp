@@ -187,3 +187,18 @@ void Basement::Draw(AreaKit& k) const
     k.Box({-28.95f, 1.6f, -21}, {0.02f, 0.5f, 0.35f}, {80, 40, 90, 255});    // "FUTSAL" poster
     k.Box({-28.95f, 1.4f, -10}, {0.02f, 0.3f, 0.5f}, {240, 236, 210, 255});  // notices
 }
+
+// ------------------------------------------------------------ roaming data
+std::vector<PointLight> Basement::Lamps() const { return {}; }
+std::vector<SitSpot> Basement::SitSpots() const
+{
+    return {{{-1.2f, 0, -18}, -90}, {{1.2f, 0, -21}, 90}, {{-26.4f, 0, -14}, 90}};
+}
+std::vector<MapShape> Basement::MapShapes() const
+{
+    const Color floor{226, 220, 204, 255}, navy{60, 84, 170, 255};
+    return {{{0, -13.5f}, {3.2f, 39}, floor}, {{-13.7f, -31.5f}, {30.6f, 3}, floor}, {{-27.5f, -13.5f}, {3, 39}, floor},
+            {{-5, -32.6f}, {6, 1}, navy}, {{-23.5f, -32.2f}, {3, 1.4f}, navy}};
+}
+std::vector<MapPoi> Basement::MapPois() const { return {{{0, 5}, "Classroom", {255, 214, 90, 255}}}; }
+std::vector<PickupZone> Basement::PickupZones() const { return {}; }

@@ -14,31 +14,33 @@ Player::Player(Vector3 feetPosition, float yawDeg) : feet_(feetPosition), yaw_(y
 
 void Player::Update(float dt, const std::vector<BoundingBox>& colliders, const BoundingBox& room)
 {
+    if (!input_ || !settings_) return;
+    camera_.fovy = settings_->fov;
     if (IsCursorHidden()) {
         const Vector2 mouse = GetMouseDelta();
-        yaw_ += mouse.x * 0.0022f;
-        pitch_ = Clamp(pitch_ - mouse.y * 0.0022f, -1.45f, 1.45f);
+        yaw_ += mouse.x * 0.0022f * settings_->mouseSensitivity;
+        pitch_ = Clamp(pitch_ - mouse.y * 0.0022f * settings_->mouseSensitivity * (settings_->invertY ? -1.0f : 1.0f), -1.45f, 1.45f);
     }
 
     Vector3 move{0, 0, 0};
     const Vector3 forward{std::sin(yaw_), 0, -std::cos(yaw_)};
     const Vector3 right{std::cos(yaw_), 0, std::sin(yaw_)};
-    if (IsKeyDown(KEY_W)) move = Vector3Add(move, forward);
-    if (IsKeyDown(KEY_S)) move = Vector3Subtract(move, forward);
-    if (IsKeyDown(KEY_D)) move = Vector3Add(move, right);
-    if (IsKeyDown(KEY_A)) move = Vector3Subtract(move, right);
+    if (input_->Down(Action::Forward)) move = Vector3Add(move, forward);
+    if (input_->Down(Action::Back)) move = Vector3Subtract(move, forward);
+    if (input_->Down(Action::Right)) move = Vector3Add(move, right);
+    if (input_->Down(Action::Left)) move = Vector3Subtract(move, right);
 
     const bool moving = Vector3Length(move) > 0.0f;
     moving_ = moving;
     if (moving) {
-        const float speed = IsKeyDown(KEY_LEFT_SHIFT) ? 4.2f : 2.2f;
+        const float speed = input_->Down(Action::Sprint) ? 4.2f : 2.2f;
         move = Vector3Scale(Vector3Normalize(move), speed * dt);
         // Move one axis at a time so we slide along obstacles instead of sticking.
         const Vector3 tryX{feet_.x + move.x, feet_.y, feet_.z};
         if (!Blocked(tryX, feet_, colliders, room)) feet_ = tryX;
         const Vector3 tryZ{feet_.x, feet_.y, feet_.z + move.z};
         if (!Blocked(tryZ, feet_, colliders, room)) feet_ = tryZ;
-        bobTime_ += dt * (IsKeyDown(KEY_LEFT_SHIFT) ? 11.0f : 8.0f);
+        bobTime_ += dt * (input_->Down(Action::Sprint) ? 11.0f : 8.0f);
     }
     RefreshCamera();
 }

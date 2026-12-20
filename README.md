@@ -2,11 +2,11 @@
 
 *"Every object that is created must one day be destroyed."*
 
-A first-person 3D time-loop game written in **C++17** with **raylib**, built around **object-oriented programming**.
+A 3D time-loop game with a walkable campus, written in **C++17** with **raylib**, built around **object-oriented programming**.
 
 It is 11:00 AM and your Object-Oriented Programming lecture has just begun. At 11:10 the professor's marker slips from his hand, time freezes, and it is 11:00 again. Only you remember. Something in the room is holding on to this moment. Find it, or attend this lecture forever.
 
-Everything happens inside one classroom. Every model, texture and sound is generated in code, so there are no asset files at all.
+The story happens inside one classroom. Outside it there are six campus areas you can explore in third person. Every model, texture and sound is generated in code, so there are no asset files at all.
 
 ---
 
@@ -60,6 +60,28 @@ Progress (loops survived, journal, what you have learned) is saved next to the e
 | **Esc** | Pause menu (resume, main menu, quit) |
 
 In conversations, press **1–5** to choose an answer.
+
+### Around the campus
+Press **F1** for the classroom and **F2–F7** for the cricket ground, sports complex, basement, Academic Block III, bus stand and the inside of Block III. You can also walk into Block III through its front door. The classroom's loop waits while you are out.
+
+| Key | Action |
+|---|---|
+| **WASD** / Mouse | Move / turn the camera |
+| **Shift** / **Space** | Sprint / jump |
+| **E** | Pick up, sit, talk, open doors, flip switches, get into a vehicle |
+| **Hold left click** | Build up power; let go to throw |
+| **Hold right click** | Aim (shows where the throw will land) |
+| **Q** | Drop what you hold |
+| **F** | Get into or out of a vehicle; study at a library table; otherwise hold it to let the day fly by |
+| **M** | Big map |
+
+**Driving:** **W/S** accelerate, brake and reverse, **A/D** steer, **Space** handbrake, **H** horn, **L** headlights, **C** driver's view, **E** or **F** get out.
+
+- **Vehicles.** Buses, sedans, hatchbacks and pickup trucks all drive differently. Crashes dent them and break windows, and so do thrown stones. Stop in the **Repair bay** at the bus stand to fix everything.
+- **People.** About 70 students and staff, each with their own name and one of six personalities. They stroll, sit, chat, wait for the bus, go indoors, jump out of the way of cars, and walk with you if you ask.
+- **Inside Block III.** Four classrooms (lights, fans, projector, whiteboard, chairs), a canteen where you buy food with rupees, a library with books to read, a water cooler, and stairs to the roof.
+
+**Esc → Settings** has the volumes, mouse sensitivity, field of view, day length, shadows, and rebinding for the movement, jump, sprint, E and F keys. Settings are kept in `period_zero_settings.txt`.
 
 ---
 
@@ -121,6 +143,11 @@ src/
   main.cpp            window, audio device, menu -> game loop
   core/               Game (main loop), Renderer, LightingSystem (GLSL shader),
                       MeshLibrary, TextureBank (all textures drawn in code), Transform
+  areas/              The campus areas, BlockInterior, AreaKit (trees, buildings...), Crowd, NavGrid (A*)
+  vehicles/           Vehicle (driving, collisions, damage, windows) -> Bus, Sedan, Hatchback,
+                      PickupTruck; Fleet
+  roam/               Third-person mode: Avatar + camera, TimeOfDay, SkyDome, ShadowMap,
+                      Throwables (physics, particles), RoamHud (mini-map)
   world/              Classroom, Room, SeatRow / Seat, Fixtures (fan, clock, AC, screen...),
                       Furniture, SceneObject base classes
   actors/             NPC base, Professor, Students (Abdur, Fahad, Sami), Echo,
@@ -132,7 +159,7 @@ src/
                       Reactions, GlitchDirector
   modes/              GameMode + the six modes
   audio/              Synth (sound generator) and AudioManager
-  ui/                 Hud, MainMenu
+  ui/                 Hud, MainMenu, SettingsScreen
 ```
 
 ### Object-oriented design
@@ -160,6 +187,8 @@ src/
 - The room is built from cubes, cylinders, quads and a rounded "slab" mesh, sized to match reference photos of a real classroom.
 - **Characters** are **lofted meshes**: a stack of ellipses joined into one smooth surface, giving a shaped head, a tapered torso, limbs, hands with fingers, and shoes. They hang on a joint skeleton (pelvis → spine → head and arms, pelvis → legs). Animation is forward kinematics. Each character fills in a `Pose` every frame, and the body blends smoothly towards it.
 
+- **Outdoors**, the sun, sky, lamps and lit windows follow a 24-hour clock. The sun casts shadows through a shadow map.
+
 ### Sound
 `Synth` generates every sound from oscillators, noise and filters:
 - footsteps, glass, the door creak, switch clicks, crowd noise, chimes and the freeze boom
@@ -182,7 +211,13 @@ Any of these skips the menu. They are useful for checking things quickly.
 .\build\Release\the_loop.exe --loop 6 --flags xray        # later loop, X-ray on
 ```
 
+```powershell
+.\build\Release\the_loop.exe --autotest | Out-Host         # plays through the controls (PASS/FAIL); add 1-4 for one part
+.\build\Release\the_loop.exe --area 5 --hour 18.5          # bus stand at sunset
+```
+
 Other options:
+- `--roam hold,throw,aim,map,stats,drive,cockpit,gas,turn` sets up outdoor situations; `stats` shows FPS and draw calls.
 - `--talk` starts a conversation with whoever the preset camera is looking at.
 - `--chaos V` starts with the chaos meter at V.
 - `--flags a,!b` pre-learns facts (`a`) or sets flags for this loop (`!b`).

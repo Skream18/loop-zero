@@ -74,7 +74,7 @@ void AreaKit::Box(Vector3 c, Vector3 size, Color col, const Texture2D* tex, Vect
 void AreaKit::Ground(Vector3 c, Vector2 size, Color col, const Texture2D* tex, Vector2 tile, float yaw)
 {
     r_.Draw(Shape::Quad, MatrixMultiply(xf::Compose({0, 0, 0}, {size.x, size.y, 1}, {-90, 0, 0}), Frame(c, yaw)), col,
-            Surface{tex, tile});
+            Surface{tex, tile, 0.0f, 1.0f, 1.0f, false});
 }
 
 void AreaKit::Wall(Vector3 c, Vector2 size, float yaw, Color col, const Texture2D* tex, Vector2 tile)
@@ -94,7 +94,7 @@ void AreaKit::Ball(Vector3 c, Vector3 radii, Color col, const Texture2D* tex)
 
 void AreaKit::Disc(Vector3 c, float rx, float rz, Color col, const Texture2D* tex, Vector2 tile)
 {
-    r_.DrawMesh(disc_, xf::Compose(c, {rx, 1, rz}), col, Surface{tex, tile});
+    r_.DrawMesh(disc_, xf::Compose(c, {rx, 1, rz}), col, Surface{tex, tile, 0.0f, 1.0f, 1.0f, false});
 }
 
 void AreaKit::Shadow(Vector3 c, Vector2 size, unsigned char strength)
@@ -152,9 +152,14 @@ void AreaKit::Building(Vector3 base, Vector3 size, float yaw, const Texture2D& f
     const Matrix f = Frame(base, yaw);
     const float w = size.x, h = size.y, d = size.z;
     const float sideBays = std::max(1.0f, std::round(bays * d / w));
+    const Texture2D* lit = night_ > 0.35f ? t_.LitWindows(facade) : nullptr;   // people switch their lights on
     auto wall = [&](Vector3 c, float rotY, float width, float tiles) {
         r_.Draw(Shape::Quad, MatrixMultiply(xf::Compose(c, {width, h, 1}, {0, rotY, 0}), f), WHITE,
                 Surface{&facade, {tiles, static_cast<float>(floors)}});
+        if (!lit) return;
+        const Vector3 out{std::sin(rotY * DEG2RAD) * 0.03f, 0, std::cos(rotY * DEG2RAD) * 0.03f};
+        r_.Draw(Shape::Quad, MatrixMultiply(xf::Compose(Vector3Add(c, out), {width, h, 1}, {0, rotY, 0}), f), WHITE,
+                Surface{lit, {tiles / 8.0f, floors / 8.0f}, 1.0f, 0.4f + 0.7f * night_, 1.0f, false});
     };
     wall({0, h / 2, d / 2}, 0, w, static_cast<float>(bays));
     wall({0, h / 2, -d / 2}, 180, w, static_cast<float>(bays));
@@ -295,7 +300,8 @@ void AreaKit::Mast(Vector3 base, float h)
     for (int i = 0; i < 4; ++i)
         for (int k = 0; k < 2; ++k)
             r_.Draw(Shape::Cube, xf::Compose({base.x - 0.6f + i * 0.4f, base.y + h + 0.45f + k * 0.42f, base.z}, {0.34f, 0.34f, 0.2f}),
-                    {60, 62, 66, 255});
+                    night_ > 0.05f ? Color{255, 240, 205, 255} : Color{60, 62, 66, 255},
+                    Surface{nullptr, {1, 1}, night_, 3.0f});
 }
 
 void AreaKit::StreetLamp(Vector3 base, float yaw)
@@ -303,7 +309,8 @@ void AreaKit::StreetLamp(Vector3 base, float yaw)
     const Matrix f = Frame(base, yaw);
     r_.Draw(Shape::Cylinder, At(f, {0, 0, 0}, {0.08f, 6.0f, 0.08f}), {120, 124, 128, 255});
     r_.Draw(Shape::Cube, At(f, {0.6f, 6.0f, 0}, {1.3f, 0.08f, 0.08f}), {120, 124, 128, 255});
-    r_.Draw(Shape::Cube, At(f, {1.2f, 5.92f, 0}, {0.5f, 0.12f, 0.22f}), {230, 230, 220, 255});
+    r_.Draw(Shape::Cube, At(f, {1.2f, 5.92f, 0}, {0.5f, 0.12f, 0.22f}), {255, 236, 196, 255},
+            Surface{nullptr, {1, 1}, night_, 3.0f});
 }
 
 void AreaKit::Curb(Vector3 a, Vector3 b)
@@ -350,7 +357,7 @@ void AreaKit::Fence(Vector3 a, Vector3 b, float h, Color post)
     const float yaw = std::atan2(-d.z, d.x) * RAD2DEG;
     const Vector3 mid = Vector3Lerp(a, b, 0.5f);
     r_.Draw(Shape::Quad, xf::Compose({mid.x, h / 2, mid.z}, {len, h, 1}, {0, yaw, 0}), WHITE,
-            Surface{&t_.ChainLink(), {len / 1.2f, h / 1.2f}});
+            Surface{&t_.ChainLink(), {len / 1.2f, h / 1.2f}, 0.0f, 1.0f, 1.0f, false});
     const int n = std::max(1, static_cast<int>(len / 3.0f));
     for (int i = 0; i <= n; ++i) {
         const Vector3 p = Vector3Lerp(a, b, static_cast<float>(i) / n);

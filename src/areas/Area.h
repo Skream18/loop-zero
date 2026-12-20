@@ -4,6 +4,7 @@
 // point, bounds, walls and lighting. AreaKit holds the reusable models
 // (trees, buildings, cars, buses...) every area builds with.
 #include "areas/AreaTextures.h"
+#include "areas/AreaTypes.h"
 #include "core/LightingSystem.h"
 #include "core/Renderer.h"
 #include "core/TextureBank.h"
@@ -51,6 +52,7 @@ public:
     void Person(Vector3 pos, float yaw, Color top, Color bottom);
     void Canopy(Vector3 a, Vector3 b, float depth, Color post, Color roof);    // parking shed
     void Sign(Vector3 centre, Vector2 size, float yaw, const Texture2D& tex, float glow = 0.0f);
+    void SetNight(float night) { night_ = night; }                              // lamps glow after dark
     void Flagpole(Vector3 base, const Texture2D& flag);
 
     Renderer& R() { return r_; }
@@ -61,6 +63,7 @@ private:
     Renderer& r_;
     const AreaTextures& t_;
     const TextureBank& tb_;
+    float night_ = 0.0f;
     Mesh disc_{};   // flat round mesh (ovals: the cricket field)
 };
 
@@ -81,6 +84,27 @@ public:
     virtual BoundingBox Bounds() const = 0;
     virtual std::vector<BoundingBox> Colliders() const { return {}; }
     virtual std::vector<PointLight> Lights() const { return {}; }
+    virtual std::vector<PointLight> Lamps() const { return {}; }        // outdoor lamps, lit at night
+    virtual std::vector<SitSpot> SitSpots() const { return {}; }
+    virtual std::vector<MapShape> MapShapes() const { return {}; }
+    virtual std::vector<MapPoi> MapPois() const { return {}; }
+    virtual std::vector<PickupZone> PickupZones() const { return {}; }
+    virtual std::vector<VehicleSpot> Vehicles() const { return {}; }   // where they start; also parking spaces
+    virtual std::vector<ParkingBay> ParkingBays() const { return {}; }
+    virtual bool RepairBay(BoundingBox& /*where*/) const { return false; }
+    virtual std::vector<NpcSpot> NpcSpots() const { return {}; }
+
+    // Things that move or can be used (doors, switches, gates, counters...).
+    virtual std::vector<AreaAction> Actions() const { return {}; }
+    virtual ActionResult Use(int /*id*/) { return {}; }
+    virtual bool Changes() const { return false; }                      // Colliders() may differ each frame
+    virtual std::vector<BoundingBox> FixedColliders() const { return Colliders(); }   // what people walk around
+    virtual void PersonNear(Vector3 /*p*/) {}
+    virtual void WriteOnBoard(int /*board*/, const std::string& /*text*/) {}
+    virtual bool QuietZone(Vector3 /*p*/) const { return false; }
+    virtual void Reset() {}                                             // a new time loop
+
+    virtual float GroundY(float /*x*/, float /*z*/) const { return 0.0f; }
     virtual Vector3 SpawnEye() const = 0;
     virtual Vector3 SpawnTarget() const = 0;
 
@@ -101,6 +125,11 @@ public:
     Color SkyTop() const override { return {104, 156, 214, 255}; }
     Color SkyHorizon() const override { return {214, 226, 236, 255}; }
     BoundingBox Bounds() const override { return {{-60.5f, 0, -48.5f}, {60.5f, 10, 48.5f}}; }
+    std::vector<PointLight> Lamps() const override;
+    std::vector<SitSpot> SitSpots() const override;
+    std::vector<MapShape> MapShapes() const override;
+    std::vector<MapPoi> MapPois() const override;
+    std::vector<PickupZone> PickupZones() const override;
     Vector3 SpawnEye() const override { return {-10, 1.62f, 38}; }
     Vector3 SpawnTarget() const override { return {-5, 3.0f, -40}; }
 };
@@ -112,8 +141,16 @@ public:
     void Draw(AreaKit& kit) const override;
     Environment Light() const override;
     BoundingBox Bounds() const override { return {{-58, 0, -30}, {58, 10, 48}}; }
+    std::vector<PointLight> Lamps() const override;
+    std::vector<SitSpot> SitSpots() const override;
+    std::vector<MapShape> MapShapes() const override;
+    std::vector<MapPoi> MapPois() const override;
+    std::vector<PickupZone> PickupZones() const override;
+    float GroundY(float x, float z) const override;
+    std::vector<VehicleSpot> Vehicles() const override;
+    std::vector<NpcSpot> NpcSpots() const override;
     std::vector<BoundingBox> Colliders() const override;
-    Vector3 SpawnEye() const override { return {-6, 1.62f, 22}; }
+    Vector3 SpawnEye() const override { return {-6, 1.62f, 16.6f}; }
     Vector3 SpawnTarget() const override { return {8, 3.0f, -18}; }
 };
 
@@ -125,6 +162,11 @@ public:
     Environment Light() const override;
     bool Outdoor() const override { return false; }
     BoundingBox Bounds() const override { return {{-30, 0, -36}, {3, 2.9f, 8}}; }
+    std::vector<PointLight> Lamps() const override;
+    std::vector<SitSpot> SitSpots() const override;
+    std::vector<MapShape> MapShapes() const override;
+    std::vector<MapPoi> MapPois() const override;
+    std::vector<PickupZone> PickupZones() const override;
     std::vector<BoundingBox> Colliders() const override;
     std::vector<PointLight> Lights() const override;
     Vector3 SpawnEye() const override { return {0, 1.62f, 4}; }
@@ -139,8 +181,17 @@ public:
     Environment Light() const override;
     Color SkyTop() const override { return {150, 170, 196, 255}; }
     Color SkyHorizon() const override { return {222, 224, 228, 255}; }
-    BoundingBox Bounds() const override { return {{-60, 0, -10}, {60, 10, 50}}; }
+    BoundingBox Bounds() const override { return {{-60, 0, -25}, {60, 10, 50}}; }
+    std::vector<PointLight> Lamps() const override;
+    std::vector<SitSpot> SitSpots() const override;
+    std::vector<MapShape> MapShapes() const override;
+    std::vector<MapPoi> MapPois() const override;
+    std::vector<PickupZone> PickupZones() const override;
     std::vector<BoundingBox> Colliders() const override;
+    std::vector<VehicleSpot> Vehicles() const override;
+    std::vector<NpcSpot> NpcSpots() const override;
+    std::vector<AreaAction> Actions() const override;
+    ActionResult Use(int id) override;
     Vector3 SpawnEye() const override { return {-30, 1.62f, 26}; }
     Vector3 SpawnTarget() const override { return {10, 8.0f, -14}; }
 };
@@ -154,7 +205,26 @@ public:
     Color SkyTop() const override { return {112, 140, 190, 255}; }
     Color SkyHorizon() const override { return {236, 206, 170, 255}; }   // the sunset in the bus photo
     BoundingBox Bounds() const override { return {{-75, 0, -55}, {75, 10, 60}}; }
+    std::vector<PointLight> Lamps() const override;
+    std::vector<SitSpot> SitSpots() const override;
+    std::vector<MapShape> MapShapes() const override;
+    std::vector<MapPoi> MapPois() const override;
+    std::vector<PickupZone> PickupZones() const override;
     std::vector<BoundingBox> Colliders() const override;
+    std::vector<BoundingBox> FixedColliders() const override;   // without the gate
+    std::vector<VehicleSpot> Vehicles() const override;
+    std::vector<ParkingBay> ParkingBays() const override;
+    bool RepairBay(BoundingBox& where) const override;
+    std::vector<NpcSpot> NpcSpots() const override;
+    std::vector<AreaAction> Actions() const override;
+    ActionResult Use(int id) override;
+    bool Changes() const override { return true; }
+    void Update(float dt) override;
+    void Reset() override { gateOpen_ = false; }
     Vector3 SpawnEye() const override { return {17, 1.62f, 16}; }
     Vector3 SpawnTarget() const override { return {0, 2.2f, -8}; }
+
+private:
+    bool gateOpen_ = false;    // the barrier on the road to the main gate
+    float gate_ = 0.0f;        // 0 down .. 1 up
 };

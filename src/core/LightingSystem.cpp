@@ -1,10 +1,13 @@
 #include "core/LightingSystem.h"
 
 #include "raymath.h"
+#include "rlgl.h"
 
 #include <algorithm>
 
 namespace {
+
+constexpr int kShadowSlot = 10;   // texture unit raylib's own materials leave free
 
 const char* kVertexShader = R"(
 #version 330
@@ -32,7 +35,7 @@ void main() {
 // tone mapping, to get the dim, moody look of the reference photos.
 const char* kFragmentShader = R"(
 #version 330
-#define MAX_LIGHTS 12
+#define MAX_LIGHTS 16
 in vec3 fragPosition;
 in vec2 fragTexCoord;
 in vec4 fragColor;
@@ -43,6 +46,11 @@ uniform vec3  viewPos;
 uniform int   lightCount;
 uniform vec3  lightPos[MAX_LIGHTS];
 uniform vec3  lightColor[MAX_LIGHTS];
+uniform float lightRange[MAX_LIGHTS];
+uniform sampler2D shadowMap;
+uniform mat4  lightVP;
+uniform float shadowOn;
+uniform float shadowTexel;
 uniform float emissive;
 uniform float glow;
 uniform vec2  uvTile;
@@ -63,6 +71,21 @@ out vec4 finalColor;
 vec3 toLinear(vec3 c) { return pow(c, vec3(2.2)); }
 vec3 aces(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
 
+// 1 = the sun reaches this point, 0 = something is in the way (soft 3x3 edge).
+float sunlight(vec3 pos, vec3 n) {
+    if (shadowOn <= 0.0) return 1.0;
+    float slope = 1.0 - max(dot(n, sunDir), 0.0);
+    vec4 lp = lightVP * vec4(pos + n * (0.03 + 0.10 * slope), 1.0);
+    vec3 q = lp.xyz / lp.w * 0.5 + 0.5;
+    if (q.x <= 0.0 || q.x >= 1.0 || q.y <= 0.0 || q.y >= 1.0 || q.z >= 1.0) return 1.0;
+    float lit = 0.0;
+    for (int x = -1; x <= 1; ++x)
+        for (int y = -1; y <= 1; ++y)
+            lit += (q.z - 0.0004 > texture(shadowMap, q.xy + vec2(x, y) * shadowTexel).r) ? 0.0 : 1.0;
+    vec2 edge = smoothstep(0.42, 0.5, abs(q.xy - 0.5));   // fade out at the border of the map
+    return mix(1.0, mix(lit / 9.0, 1.0, max(edge.x, edge.y)), shadowOn);
+}
+
 void main() {
     vec4 base = texture(texture0, fragTexCoord * uvTile) * colDiffuse * fragColor;
     if (base.a < 0.04) discard;
@@ -75,7 +98,7 @@ void main() {
     // Ambient: a bit of light bouncing off the ceiling and floor.
     vec3 light = mix(ambGround, ambSky, N.y * 0.5 + 0.5);
     // Sunlight (outdoor areas).
-    light += sunColor * max(dot(N, sunDir), 0.0);
+    light += sunColor * max(dot(N, sunDir), 0.0) * sunlight(fragPosition, N);
     vec3 spec  = vec3(0.0);
 
     for (int i = 0; i < MAX_LIGHTS; ++i) {
@@ -84,6 +107,7 @@ void main() {
         float d    = length(L);
         L /= d;
         float att  = 1.0 / (1.0 + 0.10 * d + 0.12 * d * d);
+        if (lightRange[i] > 0.0) { float k = max(1.0 - d / lightRange[i], 0.0); att = k * k; }
         float cone = 0.25 + 0.75 * clamp(L.y, 0.0, 1.0);   // panels shine downwards
         float diff = max(dot(N, L), 0.0);
         light += lightColor[i] * diff * att * cone;
@@ -147,6 +171,14 @@ LightingSystem::LightingSystem()
     locFogDensity_ = GetShaderLocation(shader_, "fogDensity");
     locAo_         = GetShaderLocation(shader_, "aoAmount");
     locFogScale_   = GetShaderLocation(shader_, "fogScale");
+    locLightRange_ = GetShaderLocation(shader_, "lightRange");
+    locShadowMap_  = GetShaderLocation(shader_, "shadowMap");
+    locLightVP_    = GetShaderLocation(shader_, "lightVP");
+    locShadowOn_   = GetShaderLocation(shader_, "shadowOn");
+    locShadowTexel_ = GetShaderLocation(shader_, "shadowTexel");
+    const int slot = kShadowSlot;
+    SetShaderValue(shader_, locShadowMap_, &slot, SHADER_UNIFORM_INT);
+    DisableShadow();
     SetEnvironment(Environment::Classroom());
     SetMood(1.0f);
 
@@ -163,13 +195,16 @@ void LightingSystem::SetLights(const std::vector<PointLight>& lights)
     const int count = std::min(static_cast<int>(lights.size()), MaxLights);
     Vector3 pos[MaxLights]{};
     Vector3 col[MaxLights]{};
+    float range[MaxLights]{};
     for (int i = 0; i < count; ++i) {
         pos[i] = lights[i].position;
         col[i] = lights[i].color;
+        range[i] = lights[i].range;
     }
     SetShaderValue(shader_, locLightCount_, &count, SHADER_UNIFORM_INT);
     SetShaderValueV(shader_, locLightPos_, pos, SHADER_UNIFORM_VEC3, MaxLights);
     SetShaderValueV(shader_, locLightColor_, col, SHADER_UNIFORM_VEC3, MaxLights);
+    SetShaderValueV(shader_, locLightRange_, range, SHADER_UNIFORM_FLOAT, MaxLights);
 }
 
 void LightingSystem::SetFreeze(float amount)
@@ -187,6 +222,23 @@ void LightingSystem::SetEnvironment(const Environment& e)
     SetShaderValue(shader_, locFogColor_, &e.fogColor, SHADER_UNIFORM_VEC3);
     SetShaderValue(shader_, locFogDensity_, &e.fogDensity, SHADER_UNIFORM_FLOAT);
     SetShaderValue(shader_, locAo_, &e.ao, SHADER_UNIFORM_FLOAT);
+}
+
+void LightingSystem::SetShadow(const Matrix& lightVP, unsigned int depthId, int mapSize, float strength)
+{
+    const float texel = 1.0f / static_cast<float>(mapSize);
+    SetShaderValueMatrix(shader_, locLightVP_, lightVP);
+    SetShaderValue(shader_, locShadowOn_, &strength, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(shader_, locShadowTexel_, &texel, SHADER_UNIFORM_FLOAT);
+    rlActiveTextureSlot(kShadowSlot);
+    rlEnableTexture(depthId);
+    rlActiveTextureSlot(0);
+}
+
+void LightingSystem::DisableShadow()
+{
+    const float off = 0.0f;
+    SetShaderValue(shader_, locShadowOn_, &off, SHADER_UNIFORM_FLOAT);
 }
 
 void LightingSystem::SetMood(float brightness)

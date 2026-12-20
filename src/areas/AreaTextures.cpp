@@ -205,6 +205,7 @@ AreaTextures::~AreaTextures()
                          &leaves_, &bark_, &roof_})
         UnloadTexture(*t);
     for (auto& kv : cache_) UnloadTexture(kv.second);
+    for (auto& kv : litWindows_) UnloadTexture(kv.second);
     if (ownsFont_) UnloadFont(font_);
 }
 
@@ -241,7 +242,28 @@ const Texture2D& AreaTextures::Facade(FacadeStyle style, Color wall, Color glass
                 c = Mul(wall, 0.8f);                               // window ledge
             Px(img, x, y) = c;
         }
-    return cache_.emplace(key, Finish(img, true)).first->second;
+    const Texture2D& facade = cache_.emplace(key, Finish(img, true)).first->second;
+
+    // 8 x 8 windows, about a third of them with the light on.
+    constexpr int cells = 8, px = 32;
+    Image lit = GenImageColor(cells * px, cells * px, {255, 206, 130, 0});
+    for (int cy = 0; cy < cells; ++cy)
+        for (int cx = 0; cx < cells; ++cx) {
+            if (u(rng) > -0.3f) continue;
+            const float bright = 0.85f + 0.15f * u(rng);
+            const int mid = (x0 + x1) / 2;
+            for (int y = y0 * px / s + 1; y < y1 * px / s; ++y)
+                for (int x = x0 * px / s + 1; x < x1 * px / s; ++x)
+                    if (x != mid * px / s) Px(lit, cx * px + x, cy * px + y) = Mul({255, 206, 130, 255}, bright);
+        }
+    litWindows_[facade.id] = Finish(lit, true);
+    return facade;
+}
+
+const Texture2D* AreaTextures::LitWindows(const Texture2D& facade) const
+{
+    const auto it = litWindows_.find(facade.id);
+    return it == litWindows_.end() ? nullptr : &it->second;
 }
 
 const Texture2D& AreaTextures::Sign(const std::string& text, Color board, Color ink, int w, int h) const

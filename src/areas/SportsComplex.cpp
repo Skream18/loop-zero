@@ -15,6 +15,7 @@ const Environment kOvercast{{0.3f, 0.8f, 0.5f}, {1.0f, 0.95f, 0.88f}, {0.62f, 0.
 const Color kCourt{196, 194, 188, 255};
 const Color kLine{246, 246, 242, 255};
 const Color kBenchGreen{110, 190, 60, 255};
+const float kPathLamps[] = {-22.0f, 16.0f, 30.0f};
 
 // Painted lines of one basketball court centred at c (length along X).
 void CourtLines(AreaKit& k, Vector3 c)
@@ -131,8 +132,56 @@ void SportsComplex::Draw(AreaKit& k) const
     k.Mast({-24, 0, -14}, 22.0f);
     k.Mast({52, 0, 26}, 18.0f);
     k.StreetLamp({12, 0, -14}, 0);
+    for (float x : kPathLamps) k.StreetLamp({x, 0, 12.0f}, 0);
 
-    // Cars parked by the building and a few students on the courts.
-    k.Car({24, 0, -10}, 90, {240, 240, 238, 255});
-    k.Car({28, 0, -10}, 90, {200, 200, 205, 255});
+}
+
+// ------------------------------------------------------------ roaming data
+std::vector<PointLight> SportsComplex::Lamps() const
+{
+    std::vector<PointLight> l{{{-24, 22.5f, -14}, {2.6f, 2.5f, 2.2f}, 60.0f}, {{52, 18.5f, 26}, {2.6f, 2.5f, 2.2f}, 55.0f},
+                              {{13.2f, 5.8f, -14}, {2.4f, 1.9f, 1.2f}, 16.0f}};
+    for (float x : kPathLamps) l.push_back({{x + 1.2f, 5.8f, 12}, {2.4f, 1.9f, 1.2f}, 16.0f});
+    return l;
+}
+std::vector<SitSpot> SportsComplex::SitSpots() const
+{
+    std::vector<SitSpot> s;
+    for (float x : {-12.0f, -2.0f, 6.0f}) s.push_back({{x, 0.1f, -14.6f}, 180});
+    for (int i = 0; i < 4; ++i) s.push_back({{24.0f + i * 2.4f, 0, 23}, 0});
+    return s;
+}
+std::vector<MapShape> SportsComplex::MapShapes() const
+{
+    const Color path{196, 176, 172, 255}, court{190, 190, 184, 255}, teal{140, 196, 186, 255};
+    return {{{-4, 14}, {40, 3.4f}, path}, {{-24, -2}, {3.4f, 34}, path}, {{-4, 2}, {32, 18}, court}, {{-4, -12.5f}, {24, 9}, court},
+            {{-6, -23}, {20, 9}, {232, 224, 200, 255}}, {{9, -23}, {10, 9}, {214, 160, 168, 255}},
+            {{32, -22}, {22, 14}, {206, 190, 156, 255}}, {{50, -4}, {18, 14}, {196, 172, 140, 255}},
+            {{35, 11}, {26, 18}, {70, 140, 84, 255}}, {{26, -2.8f}, {16, 7}, {80, 96, 130, 255}},
+            {{-40, -6}, {14, 7}, teal}, {{-40, 8}, {14, 7}, teal}};
+}
+std::vector<MapPoi> SportsComplex::MapPois() const
+{
+    const Color c{255, 214, 90, 255};
+    return {{{-4, 2}, "Basketball", c}, {{35, 11}, "Futsal", c}, {{-40, 1}, "Badminton", c}, {{9, -20}, "Sports office", c}};
+}
+std::vector<PickupZone> SportsComplex::PickupZones() const
+{
+    return {{{-30, 17}, {20, 21}, 10, 4}, {{-56, 18}, {-32, 40}, 8, 1}, {{-20, 24}, {50, 44}, 10, 2}};
+}
+float SportsComplex::GroundY(float x, float z) const
+{
+    const bool courts = x > -20 && x < 12 && z > -7 && z < 11;
+    const bool forecourt = x > -16 && x < 8 && z > -17 && z < -8;
+    return courts || forecourt ? 0.1f : 0.0f;
+}
+
+std::vector<VehicleSpot> SportsComplex::Vehicles() const
+{
+    return {{VehicleKind::Sedan, {24, 0, -9}, -90, {240, 240, 238, 255}}, {VehicleKind::Hatchback, {28, 0, -9}, -90, {60, 110, 170, 255}}};
+}
+std::vector<NpcSpot> SportsComplex::NpcSpots() const
+{
+    return {{NpcSpot::Door, {9, 0.1f, -17.4f}, 0},  {NpcSpot::Door, {-8, 0.1f, -17.4f}, 0}, {NpcSpot::Stand, {-10, 0, 13}, 0},
+            {NpcSpot::Stand, {4, 0, 13}, 0},        {NpcSpot::Stand, {21, 0, 8}, -90},      {NpcSpot::Stand, {-30, 0, 1}, 90}};
 }

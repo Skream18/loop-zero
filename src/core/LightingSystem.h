@@ -8,6 +8,7 @@
 struct PointLight {
     Vector3 position;
     Vector3 color;   // linear RGB, can be above 1 for bright lamps
+    float range = 0.0f;   // > 0: outdoor lamp that fades out at this distance
 };
 
 // The light of a place: sun, sky bounce, haze, and how much corner shading.
@@ -25,7 +26,7 @@ struct Environment {
 
 class LightingSystem {
 public:
-    static constexpr int MaxLights = 12;
+    static constexpr int MaxLights = 16;
 
     LightingSystem();
     ~LightingSystem();
@@ -45,6 +46,10 @@ public:
     void SetSurface(float emissive, float glow, Vector2 uvTile, float fogScale = 1.0f);
     void SetEnvironment(const Environment& env);
 
+    // Sun shadows: the depth map drawn by ShadowMap. Call inside BeginMode3D.
+    void SetShadow(const Matrix& lightVP, unsigned int depthId, int mapSize, float strength);
+    void DisableShadow();
+
     // Screen-wide colour grade: 0 = normal, 1 = frozen-time grey.
     void SetFreeze(float amount);
     void SetMood(float brightness);   // Horror mode darkens everything
@@ -55,6 +60,7 @@ private:
     int locEmissive_ = -1, locGlow_ = -1, locUvTile_ = -1, locRoomMin_ = -1, locRoomMax_ = -1, locFreeze_ = -1, locMood_ = -1;
     int locSunDir_ = -1, locSunColor_ = -1, locAmbSky_ = -1, locAmbGround_ = -1, locFogColor_ = -1;
     int locFogDensity_ = -1, locAo_ = -1, locFogScale_ = -1;
+    int locLightRange_ = -1, locShadowMap_ = -1, locLightVP_ = -1, locShadowOn_ = -1, locShadowTexel_ = -1;
     float lastFog_ = -1.0f;
 
     // Cached so we only talk to the GPU when something actually changes.

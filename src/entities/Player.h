@@ -1,6 +1,7 @@
 #pragma once
 // First-person player: mouse look, WASD walking, and sliding collision
 // against furniture and walls.
+#include "core/Settings.h"
 #include "raylib.h"
 
 #include <vector>
@@ -9,6 +10,7 @@ class Player {
 public:
     Player(Vector3 feetPosition, float yawDeg);
 
+    void SetControls(const InputMap* input, const Settings* settings) { input_ = input; settings_ = settings; }
     void Update(float dt, const std::vector<BoundingBox>& colliders, const BoundingBox& room);
     void LookAt(Vector3 eye, Vector3 target);
     void Teleport(Vector3 feet, float yawDeg);   // keeps the current pitch
@@ -33,5 +35,7 @@ private:
     float pitch_ = 0.0f;
     float bobTime_ = 0.0f;
     bool moving_ = false;
+    const InputMap* input_ = nullptr;
+    const Settings* settings_ = nullptr;
     Camera3D camera_{};
 };

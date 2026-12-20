@@ -225,6 +225,12 @@ void HumanoidBody::DrawHair(Renderer& r, const Matrix& h) const
         Part(r, Shape::Sphere, h, {0, 0.178f, -0.125f}, {0.078f, 0.008f, 0.062f}, Shade(L.capColor, 0.88f), {-10, 0, 0});
         Part(r, Shape::Sphere, h, {0, 0.268f, 0.006f}, {0.011f, 0.007f, 0.011f}, Shade(L.capColor, 0.8f));
         break;
+    case HairStyle::Scarf:   // a dupatta over the hair, wrapped round the neck
+        Body(r, M.hairCap, h, {0, -0.004f, 0.002f}, L.capColor, {}, {1.1f, 1.07f, 1.1f});
+        Part(r, Shape::Sphere, h, {0, 0.1f, 0.045f}, {0.108f, 0.13f, 0.085f}, L.capColor);
+        Part(r, Shape::Sphere, h, {0, 0.0f, 0.012f}, {0.092f, 0.052f, 0.086f}, Shade(L.capColor, 0.94f));
+        Part(r, Shape::Sphere, h, {0.03f, -0.08f, -0.085f}, {0.075f, 0.09f, 0.03f}, Shade(L.capColor, 0.9f));
+        break;
     case HairStyle::ShortGrey:
         Body(r, M.hairCap, h, {0, -0.005f, 0.004f}, hc);
         Part(r, Shape::Sphere, h, {0, 0.232f, 0.0f}, {0.07f, 0.03f, 0.08f}, Shade(L.skin, 0.95f));   // thinning on top

@@ -75,6 +75,8 @@ void CricketGround::Draw(AreaKit& k) const
     // ---- floodlight masts at the corners of the field
     for (Vector3 m : {Vector3{-56, 0, -44}, Vector3{56, 0, -44}, Vector3{-56, 0, 44}, Vector3{56, 0, 44}}) k.Mast(m, 26.0f);
 
+    for (float x : {-14.0f, 14.0f}) k.ParkBench({x, 0, 43}, 0);   // for spectators
+
     // ---- the plateau around the bowl
     const float top = WallH;
     const Color grass{180, 170, 130, 255};
@@ -122,4 +124,26 @@ void CricketGround::Draw(AreaKit& k) const
         else p = {HalfX + 6, top, -HalfZ + t * HalfZ * 2};
         k.Tree(p, 7.0f + (i % 3) * 1.5f, 5.0f, i, i % 5 == 0);
     }
+}
+
+// ------------------------------------------------------------ roaming data
+std::vector<PointLight> CricketGround::Lamps() const
+{
+    std::vector<PointLight> l;
+    for (float x : {-56.0f, 56.0f})
+        for (float z : {-44.0f, 44.0f}) l.push_back({{x, 26.5f, z}, {3.2f, 3.1f, 2.8f}, 95.0f});
+    return l;
+}
+std::vector<SitSpot> CricketGround::SitSpots() const { return {{{-14, 0, 43}, 0}, {{14, 0, 43}, 0}}; }
+std::vector<MapShape> CricketGround::MapShapes() const
+{
+    return {{{0, 0}, {124, 100}, {158, 124, 92, 255}},
+            {{0, 0}, {94, 78}, {150, 150, 84, 255}, true},
+            {{0, -2}, {4, 22}, {222, 196, 146, 255}},
+            {{-2, -46}, {9, 1.5f}, {240, 240, 240, 255}}};
+}
+std::vector<MapPoi> CricketGround::MapPois() const { return {{{0, -2}, "Cricket pitch", {255, 214, 90, 255}}}; }
+std::vector<PickupZone> CricketGround::PickupZones() const
+{
+    return {{{-30, 24}, {30, 42}, 14, 4}, {{-58, -46}, {58, -38}, 8, 0}, {{-58, -30}, {-50, 30}, 6, 1}};
 }

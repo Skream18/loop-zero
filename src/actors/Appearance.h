@@ -3,7 +3,7 @@
 // skin, hair, face details and clothes. Filled in from the reference photos.
 #include "raylib.h"
 
-enum class HairStyle { Curly, CurlyFull, Cap, ShortGrey };
+enum class HairStyle { Curly, CurlyFull, Cap, ShortGrey, Scarf };
 enum class Top { Jersey, ButtonShirt, Polo, Blazer };
 enum class Sleeves { Short, Rolled, Long };
 enum class HeldItem { None, Marker, Pen, TeaCup };

@@ -37,6 +37,10 @@ class AreaKit;
 class AreaTextures;
 class Crowd;
 class NPC;
+class Roam;
+class SettingsScreen;
+struct Settings;
+class InputMap;
 
 struct TestOptions {
     int shotPreset = -1;      // >= 0: screenshot mode
@@ -51,6 +55,10 @@ struct TestOptions {
     int loop = 1;             // start at this loop number (testing)
     int area = 0;             // 0 = classroom, 1-5 = campus areas (testing)
     bool hasSpot = false;     // --spot x z yaw: stand here at the start (testing)
+    float hour = -1.0f;       // --hour: campus time of day
+    std::string roam;         // --roam: hold, throw, aim, map, stats (testing)
+    int testPart = 0;         // 0 = everything
+    bool autoTest = false;    // --autotest: presses the outdoor controls and prints PASS/FAIL
     float spotX = 0, spotZ = 0, spotYaw = 0;
 };
 
@@ -62,13 +70,14 @@ public:
     Game& operator=(const Game&) = delete;
 
     void Run();
+    int ExitCode() const { return exitCode_; }
     bool BackToMenu() const { return backToMenu_; }
 
     // LoopListener
     void OnLoopReset(int newLoop) override;
 
 private:
-    enum class Overlay { None, Journal, Note, Drawing, Switches, Pause };
+    enum class Overlay { None, Journal, Note, Drawing, Switches, Pause, Settings };
 
     void Update(float dt);
     void HandleInput(float dt);
@@ -81,7 +90,18 @@ private:
     void Wrestle();
     void FallAsleep();
     void Draw() const;
+    void DrawClassroom() const;
+    void DrawClassroomHud() const;
+    void DrawOverlays() const;
     void UpdateSound(float dt);
+    void UpdateRoam(float dt);
+    void ApplySettings();
+    int RunAutoTest();       // all parts, or the one chosen with --autotest N
+    int TestWalking();       // 1: settings, time, moving, throwing
+    int TestVehicles();      // 2
+    int TestPeople();        // 3
+    int TestInterior();      // 4
+    void Travel(const struct ActionResult& to);   // through a door into another area
     void EnterArea(int index);   // -1 = back to the classroom
     void StartConversation(NPC& npc);
     void ApplyCameraPreset(int index);
@@ -96,6 +116,8 @@ private:
     int frame_ = 0;
     float runTime_ = 0.0f;
     bool quit_ = false;
+    int exitCode_ = 0;
+    std::string settingsPath_;
     Overlay overlay_ = Overlay::None;
     std::string note_;
     int journalScroll_ = 0;
@@ -115,6 +137,8 @@ private:
     std::string endingTitle_, endingText_;
     const struct ScriptLine* shownLine_ = nullptr;
 
+    std::unique_ptr<struct Settings> settings_;
+    std::unique_ptr<InputMap> input_;
     std::unique_ptr<MeshLibrary> meshes_;
     std::unique_ptr<LightingSystem> lighting_;
     std::unique_ptr<TextureBank> textures_;
@@ -140,5 +164,7 @@ private:
     std::unique_ptr<AreaKit> areaKit_;
     std::vector<std::unique_ptr<Area>> areas_;
     std::unique_ptr<Crowd> crowd_;      // the people walking around the campus areas
+    std::unique_ptr<Roam> roam_;        // third-person walking around in them
+    std::unique_ptr<SettingsScreen> settingsScreen_;
     int area_ = -1;                // which campus area you are in (-1 = the classroom)
 };

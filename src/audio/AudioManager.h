@@ -15,7 +15,9 @@
 
 enum class Sfx {
     Footstep, DoorCreak, SwitchClick, Whoosh, Thud, Smash, MarkerClink, FreezeBoom, FlashRise, Chime, PowerUp,
-    Glitch, Crowd, Scrape, Paper, Squeak, Sleep, UiClick, Count
+    Glitch, Crowd, Scrape, Paper, Squeak, Sleep, UiClick,
+    StoneHit, BottleHit, CanHit, BallBounce, Pickup, Bird, Insect,
+    Horn, Crash, VehicleDoor, Skid, Repair, Sip, Coins, Count
 };
 
 class AudioManager : public EventListener, public LoopListener {
@@ -28,6 +30,11 @@ public:
     void SetListener(Vector3 eye, Vector3 forward) { eye_ = eye; forward_ = forward; }
     // Room tone: fan whoosh, AC hum, and (in Horror) a low drone.
     void UpdateAmbience(float fanLevel, bool acOn, bool horror, bool frozen);
+    // Outdoors: wind and far traffic, birds by day, insects by night.
+    void UpdateOutdoors(float dt, float night);
+    // The engine of the vehicle you drive: rpm 0..1, load 0..1. level 0 = off.
+    void SetEngine(float level, float rpm, float load, bool heavy) { engineWant_ = level; engineRpm_ = rpm; engineLoad_ = load; engineHeavy_ = heavy; }
+    void SetVolumes(float sfx, float ambient) { sfxVolume_ = sfx; ambientVolume_ = ambient; }
 
     // Call every frame while someone is talking: plays their mumble syllables.
     void Voice(const std::string& who, Vector3 at, float dt, float volume = 1.0f);
@@ -53,6 +60,12 @@ private:
     float Rand(float lo, float hi);
 
     bool ready_ = false;
+    float sfxVolume_ = 1.0f, ambientVolume_ = 1.0f;
+    float EngineSample();
+    float engineWant_ = 0.0f, engineLevel_ = 0.0f, engineRpm_ = 0.0f, engineHz_ = 20.0f, engineLoad_ = 0.0f, enginePhase_ = 0.0f, engineNoise_ = 0.0f;
+    bool engineHeavy_ = false;
+    float birdTimer_ = 1.0f, insectTimer_ = 0.5f;
+    float wind_ = 0.0f, rumble_ = 0.0f, gust_ = 0.0f;
     Pool sfx_[static_cast<int>(Sfx::Count)];
     Pool syllables_[5];                // a e i o u
     std::map<std::string, float> voiceTimers_;

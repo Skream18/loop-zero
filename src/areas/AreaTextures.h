@@ -30,6 +30,8 @@ public:
     enum class FacadeStyle { Grid, Tall, Strip, Residential };
     // One floor x one bay of a building wall, tiled across the whole facade.
     const Texture2D& Facade(FacadeStyle style, Color wall, Color glass) const;
+    // Warm light in some of that facade's windows (see-through elsewhere); nullptr if unknown.
+    const Texture2D* LitWindows(const Texture2D& facade) const;
     // A sign: text on a coloured board.
     const Texture2D& Sign(const std::string& text, Color board, Color ink, int w = 512, int h = 128) const;
     // A tall directory sign (Academic Block III).
@@ -43,5 +45,6 @@ private:
     bool ownsFont_ = false;
     Texture2D grass_{}, dryGrass_{}, dirt_{}, concrete_{}, gravel_{}, pavers_{}, stone_{}, ceiling_{};
     Texture2D chainLink_{}, leaves_{}, bark_{}, roof_{};
+    mutable std::map<unsigned int, Texture2D> litWindows_;   // by facade texture id
     mutable std::map<std::string, Texture2D> cache_;   // made on first use
 };

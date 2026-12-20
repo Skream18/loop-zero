@@ -12,6 +12,10 @@
 //    --chaos V     start with the chaos meter at V
 //    --power fpla  switch off f=fans p=projector l=lights a=AC
 //    --mode I      0 Story, 1 Horror, 2 Sandbox, 3 Detective, 4 Exam Rush, 5 Impostor
+//    --area 1-6    start in a campus area (6 = inside Block III);  --spot X Z YAW places you there
+//    --hour H      campus time of day (e.g. 18.5);  --roam hold,throw,aim,map,stats,drive,cockpit,gas,turn
+//    --autotest N  plays through the controls, prints PASS/FAIL (1 walking, 2 vehicles,
+//                  3 people, 4 interiors; no number = all)
 //    --flags a,b   pre-learn facts ("!flag" sets a this-loop flag)
 // =============================================================================
 #include "core/Game.h"
@@ -24,6 +28,7 @@
 int main(int argc, char** argv)
 {
     TestOptions o;
+    int exitCode = 0;
     bool skipMenu = false;
     for (int i = 1; i < argc; ++i) {
         const bool more = i + 1 < argc;
@@ -39,6 +44,12 @@ int main(int argc, char** argv)
         else if (std::strcmp(argv[i], "--flags") == 0 && more) o.flags = argv[++i];
         else if (std::strcmp(argv[i], "--loop") == 0 && more) o.loop = std::atoi(argv[++i]);
         else if (std::strcmp(argv[i], "--area") == 0 && more) o.area = std::atoi(argv[++i]);
+        else if (std::strcmp(argv[i], "--hour") == 0 && more) o.hour = static_cast<float>(std::atof(argv[++i]));
+        else if (std::strcmp(argv[i], "--roam") == 0 && more) o.roam = argv[++i];
+        else if (std::strcmp(argv[i], "--autotest") == 0) {
+            o.autoTest = true;
+            if (more && argv[i + 1][0] != '-') o.testPart = std::atoi(argv[++i]);
+        }
         else if (std::strcmp(argv[i], "--spot") == 0 && i + 3 < argc) {
             o.hasSpot = true;
             o.spotX = static_cast<float>(std::atof(argv[++i]));
@@ -65,6 +76,7 @@ int main(int argc, char** argv)
             {
                 Game game(o);
                 game.Run();
+                exitCode = game.ExitCode();
                 again = game.BackToMenu();
             }
             if (!again || skipMenu) break;
@@ -72,5 +84,5 @@ int main(int argc, char** argv)
     }
     CloseAudioDevice();
     CloseWindow();
-    return 0;
+    return exitCode;
 }
