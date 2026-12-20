@@ -81,6 +81,16 @@ Press **F1** for the classroom and **F2–F7** for the cricket ground, sports co
 - **People.** About 70 students and staff, each with their own name and one of six personalities. They stroll, sit, chat, wait for the bus, go indoors, jump out of the way of cars, and walk with you if you ask.
 - **Inside Block III.** Four classrooms (lights, fans, projector, whiteboard, chairs), a canteen where you buy food with rupees, a library with books to read, a water cooler, and stairs to the roof.
 
+### Games
+Read the **sports board** at the sports complex (**F3**), or walk up to a pitch and press **E**. Friends who are walking with you join your team. **Q** leaves a game.
+
+| Game | Where | How to play |
+|---|---|---|
+| **Cricket** | Cricket ground (**F2**) | Two overs a side, or practise batting, bowling or fielding. **Bat:** left click as the ball arrives, with **A** leg side, **D** off side, **S** block, **Shift** to lift it; **E** runs. **Bowl:** aim with the mouse, **1–4** picks the style, hold and release left click for speed (too long is a no-ball). **Field:** run with **WASD**, catch with **E** or left click, then left click throws to the keeper and **E** to the bowler's end. |
+| **Football** | Sports complex | Five-a-side, 3 or 6 minutes. **WASD** dribble, hold and release left click to shoot where you look, **E** pass or call for a pass, **Space** tackle, **Shift** sprint. |
+| **Penalties** | Sports complex | Five each, then sudden death. Aim with the mouse, hold left click for power. In goal, dive with **A** / **D**. |
+| **Volleyball** | Sports complex | Three-a-side, first to 11 by two points, or practice. Run to the ring; left click passes or sets; **Space** then left click spikes. Hold and release left click to serve. |
+
 **Esc → Settings** has the volumes, mouse sensitivity, field of view, day length, shadows, and rebinding for the movement, jump, sprint, E and F keys. Settings are kept in `period_zero_settings.txt`.
 
 ---
@@ -144,6 +154,8 @@ src/
   core/               Game (main loop), Renderer, LightingSystem (GLSL shader),
                       MeshLibrary, TextureBank (all textures drawn in code), Transform
   areas/              The campus areas, BlockInterior, AreaKit (trees, buildings...), Crowd, NavGrid (A*)
+  sports/             Sport (shared rules, Athlete, SportBall) -> Cricket, Football,
+                      Penalties, Volleyball
   vehicles/           Vehicle (driving, collisions, damage, windows) -> Bus, Sedan, Hatchback,
                       PickupTruck; Fleet
   roam/               Third-person mode: Avatar + camera, TimeOfDay, SkyDome, ShadowMap,
@@ -163,7 +175,7 @@ src/
 ```
 
 ### Object-oriented design
-- **Inheritance and polymorphism.** `SceneObject` → `PlacedObject` → every piece of furniture and fixture. `NPC` → `Professor`, `AbdurRehman`, `FahadAhmed`, `SamiMunir`, `Echo`. Each class overrides `Update()`, `Draw()` and `Think()`, so the game updates and draws everything through one base pointer.
+- **Inheritance and polymorphism.** `SceneObject` → `PlacedObject` → every piece of furniture and fixture. `NPC` → `Professor`, `AbdurRehman`, `FahadAhmed`, `SamiMunir`, `Echo`. Each class overrides `Update()`, `Draw()` and `Think()`, so the game updates and draws everything through one base pointer. Outdoors, `Area`, `Vehicle` and `Sport` work the same way: `Bus` is a `Vehicle`, `Cricket` is a `Sport`.
 - **Abstract classes and interfaces:**
   - `Ability` (nine concrete abilities)
   - `LecturePower` (four powers)
@@ -212,11 +224,12 @@ Any of these skips the menu. They are useful for checking things quickly.
 ```
 
 ```powershell
-.\build\Release\the_loop.exe --autotest | Out-Host         # plays through the controls (PASS/FAIL); add 1-4 for one part
+.\build\Release\the_loop.exe --autotest | Out-Host         # plays through the controls (PASS/FAIL); add 1-5 for one part
 .\build\Release\the_loop.exe --area 5 --hour 18.5          # bus stand at sunset
 ```
 
 Other options:
+- `--game GO` with `--area 1` or `2` starts a game (G = 0 cricket, 1 football, 2 penalties, 3 volleyball; O = menu option); `--roam auto` lets the computer play for you.
 - `--roam hold,throw,aim,map,stats,drive,cockpit,gas,turn` sets up outdoor situations; `stats` shows FPS and draw calls.
 - `--talk` starts a conversation with whoever the preset camera is looking at.
 - `--chaos V` starts with the chaos meter at V.

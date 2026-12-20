@@ -129,6 +129,8 @@ public:
     void SetNight(float night) { night_ = night; }
     void SetPlayerSeat(int seat) { playerSeat_ = seat; }
     void SetPlayerBusy(bool busy) { playerBusy_ = busy; }       // driving: nobody can follow
+    // A match starts (or ends): players and friends who take part leave the crowd.
+    void ClearField(const BoundingBox& field, bool playing);
     bool SeatTaken(int seat) const;
     const NavGrid& Nav() const { return nav_; }
 

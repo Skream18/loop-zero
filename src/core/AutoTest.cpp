@@ -15,9 +15,9 @@
 
 int Game::RunAutoTest()
 {
-    int (Game::*parts[4])() = {&Game::TestWalking, &Game::TestVehicles, &Game::TestPeople, &Game::TestInterior};
+    int (Game::*parts[5])() = {&Game::TestWalking, &Game::TestVehicles, &Game::TestPeople, &Game::TestInterior, &Game::TestSports};
     int failed = 0;
-    for (int i = 0; i < 4; ++i)
+    for (int i = 0; i < 5; ++i)
         if (test_.testPart == 0 || test_.testPart == i + 1) failed += (this->*parts[i])();
     std::printf("%s (%d failed)\n", failed ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED", failed);
     std::fflush(stdout);

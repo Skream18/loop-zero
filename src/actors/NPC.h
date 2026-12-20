@@ -53,6 +53,7 @@ public:
 
     const std::string& Name() const { return name_; }
     const std::string& Role() const { return role_; }
+    const Appearance& Look() const { return body_.Look(); }
     Vector3 HeadPosition() const;
     Vector3 GetPosition() const { return position_; }
     bool IsVisible() const { return visible_; }

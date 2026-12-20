@@ -15,7 +15,9 @@
 //    --area 1-6    start in a campus area (6 = inside Block III);  --spot X Z YAW places you there
 //    --hour H      campus time of day (e.g. 18.5);  --roam hold,throw,aim,map,stats,drive,cockpit,gas,turn
 //    --autotest N  plays through the controls, prints PASS/FAIL (1 walking, 2 vehicles,
-//                  3 people, 4 interiors; no number = all)
+//                  3 people, 4 interiors, 5 games; no number = all)
+//    --game GO     start a game: G = 0 cricket, 1 football, 2 penalties, 3 volleyball; O = option
+//                  (use with --area 1 or 2; --roam auto lets the computer play for you)
 //    --flags a,b   pre-learn facts ("!flag" sets a this-loop flag)
 // =============================================================================
 #include "core/Game.h"
@@ -46,6 +48,7 @@ int main(int argc, char** argv)
         else if (std::strcmp(argv[i], "--area") == 0 && more) o.area = std::atoi(argv[++i]);
         else if (std::strcmp(argv[i], "--hour") == 0 && more) o.hour = static_cast<float>(std::atof(argv[++i]));
         else if (std::strcmp(argv[i], "--roam") == 0 && more) o.roam = argv[++i];
+        else if (std::strcmp(argv[i], "--game") == 0 && more) o.game = std::atoi(argv[++i]);
         else if (std::strcmp(argv[i], "--autotest") == 0) {
             o.autoTest = true;
             if (more && argv[i + 1][0] != '-') o.testPart = std::atoi(argv[++i]);

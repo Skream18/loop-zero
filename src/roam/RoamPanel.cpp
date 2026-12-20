@@ -66,6 +66,7 @@ void Roam::UseAction(const AreaAction& a)
     case ActionResult::Shop: OpenShop(); break;
     case ActionResult::Book: OpenBook(r.arg, 0); break;
     case ActionResult::Board: OpenBoard(r.arg); break;
+    case ActionResult::Sport: OpenSport(r.arg); break;
     default: break;
     }
 }

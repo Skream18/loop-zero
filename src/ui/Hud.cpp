@@ -215,7 +215,7 @@ void Hud::Draw(const HudState& s) const
     DrawToast();
 
     const std::string help = "WASD move  " + s.useKey + " use/talk  Z X C abilities  R wrestle  Hold G sleep  Hold " + s.timeKey +
-                             (s.journalUnlocked ? " time  J journal  N note  Esc pause" : " let time pass  Esc pause");
+                             (s.journalUnlocked ? " time  J journal  N note  F2-F7 campus  Esc pause" : " let time pass  F2-F7 explore the campus  Esc pause");
     Text(help.c_str(), 20, h - 32, 17, {220, 220, 220, 200});
 }
 

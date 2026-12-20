@@ -10,10 +10,12 @@
 #include "roam/SkyDome.h"
 #include "roam/Throwables.h"
 #include "roam/TimeOfDay.h"
+#include "sports/Sport.h"
 #include "vehicles/Vehicle.h"
 
 #include <functional>
 #include <map>
+#include <memory>
 #include <random>
 #include <string>
 #include <vector>
@@ -75,6 +77,9 @@ public:
     float CamYaw() const { return camera_.Yaw(); }
 
     bool Parked() const { return parked_; }
+    Sport* Playing() const { return sport_.get(); }
+    void StartSport(int game, int option);               // 0 cricket, 1 football, 2 penalties, 3 volleyball
+    void EndSport();
     Vehicle* Driving() const { return driving_; }
     Fleet::List& Vehicles() { return *cars_; }
     int Rupees() const { return wallet_; }
@@ -130,6 +135,13 @@ private:
     void UpdateTravel(float dt);
     void KeepQuiet(bool loud);
     void WarmUpTexts();
+
+    // Games (RoamSport.cpp).
+    void OpenSport(int game);
+    void UpdateSport(float dt, const RoamInput& in);
+    void ShowResult();
+    std::vector<Recruit> Recruits() const;               // friends who walk with you
+
     void UpdateOnFoot(float dt, RoamInput in, bool busy);
     void ApplyLight();
     ThrowWorld Physics() const;
@@ -149,6 +161,11 @@ private:
     std::vector<AreaAction> actions_;
     std::vector<BoundingBox> walls_;      // solid_ plus the parked vehicles
     Menu panel_;
+    std::unique_ptr<Sport> sport_;        // the game you are playing, if any
+    int sportGame_ = 0, sportOption_ = 0;
+    bool resultShown_ = false;
+    float resultWait_ = 0.0f, steps_ = 0.0f;
+    Vector3 sportFocus_{};
     ActionResult travel_;
     bool travelling_ = false;
     float fade_ = 0.0f;

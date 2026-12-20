@@ -17,6 +17,7 @@ const Environment kMorning{{-0.55f, 0.42f, -0.7f}, {1.7f, 1.45f, 1.1f}, {0.46f, 
 
 CricketGround::CricketGround(AreaTextures& t) : Area(t)
 {
+    t.Sign("TO THE SPORTS GROUND", {30, 60, 120, 255}, {255, 255, 255, 255}, 512, 128);
     // Textures that draw text must be made before the first frame.
     t.Flag(false);
     t.Flag(true);
@@ -44,9 +45,13 @@ void CricketGround::Draw(AreaKit& k) const
     }
     // Pitch: 22 yards of rolled clay with white creases, half under a white cover.
     k.Ground({0, 0.03f, -2}, {3.2f, 22.0f}, {196, 170, 120, 255}, &T.Dirt(), {1, 6});
-    for (float z : {-12.0f + 1.2f, 8.0f - 1.2f}) k.Box({0, 0.04f, z}, {3.0f, 0.01f, 0.06f}, {245, 245, 240, 255});
-    k.Box({0.5f, 0.06f, -6.0f}, {9.0f, 0.04f, 5.0f}, {232, 234, 236, 255});
-    k.Box({0.6f, 0.2f, -6.0f}, {0.6f, 0.3f, 0.6f}, {200, 160, 40, 255});   // the roller / kit bag
+    for (float z : {-9.8f, 5.8f}) k.Box({0, 0.04f, z}, {3.0f, 0.01f, 0.06f}, {245, 245, 240, 255});
+    k.Box({-38.0f, 0.06f, -20.0f}, {5.0f, 0.04f, 9.0f}, {232, 234, 236, 255});   // the cover, rolled off to the side
+    k.Box({-38.6f, 0.2f, -20.0f}, {0.6f, 0.3f, 0.6f}, {200, 160, 40, 255});   // the kit bag
+    for (float z : {-9.8f, 5.8f})   // popping creases, and the return creases beside them
+        for (float x : {-1.35f, 1.35f}) k.Box({x, 0.04f, z + (z < 0 ? -0.6f : 0.6f)}, {0.05f, 0.01f, 1.2f}, {245, 245, 240, 255});
+    k.Sign({-4.0f, 2.1f, 44.0f}, {3.4f, 1.0f}, 180, T.Sign("TO THE SPORTS GROUND", {30, 60, 120, 255}, {255, 255, 255, 255}, 512, 128));
+    for (float x : {-5.6f, -2.4f}) k.Pole({x, 0, 44.05f}, 0.05f, 2.6f, {90, 96, 104, 255});
     for (float z : {-11.0f, 7.0f})
         for (int s = -1; s <= 1; ++s) k.Pole({s * 0.11f, 0, z}, 0.02f, 0.71f, {236, 220, 190, 255});   // stumps
     // Sight screen at the far end.
@@ -146,4 +151,14 @@ std::vector<MapPoi> CricketGround::MapPois() const { return {{{0, -2}, "Cricket 
 std::vector<PickupZone> CricketGround::PickupZones() const
 {
     return {{{-30, 24}, {30, 42}, 14, 4}, {{-58, -46}, {58, -38}, 8, 0}, {{-58, -30}, {-50, 30}, 6, 1}};
+}
+
+std::vector<AreaAction> CricketGround::Actions() const
+{
+    return {{0, {-2.5f, 0, 9}, 7.0f, "Play cricket"}, {1, {-4, 0, 43.4f}, 2.4f, "Go to the sports ground"}};
+}
+ActionResult CricketGround::Use(int id)
+{
+    if (id == 0) return {ActionResult::Sport, "", 0, {}, 0};
+    return {ActionResult::Travel, "", 1, {-1.5f, 0, 14.5f}, 0};
 }

@@ -168,6 +168,10 @@ Game::Game(const TestOptions& options) : test_(options)
             if (nearest) roam_->EnterVehicle(*nearest);
             roam_->SetCockpit(test_.roam.find("cockpit") != std::string::npos);
         }
+        if (test_.game >= 0) {
+            roam_->StartSport(test_.game / 10, test_.game % 10);
+            roam_->Playing()->SetAuto(test_.roam.find("auto") != std::string::npos);
+        }
         auto asked = [this](const char* what) { return test_.roam.find(what) != std::string::npos; };
         if (asked("hold") || asked("throw") || asked("aim")) roam_->GiveStone();
         if (asked("map")) roam_->ShowBigMap(true);

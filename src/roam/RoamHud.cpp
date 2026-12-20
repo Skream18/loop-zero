@@ -93,6 +93,35 @@ void RoamHud::Drive(const DriveView& d) const
     if (d.repair > 0.0f) DrawRectangleRounded({b.x, b.y - 16, b.width * d.repair, 8}, 1, 6, {250, 200, 80, 255});
 }
 
+// The scoreboard, the power bar and what to do next.
+void RoamHud::Game(const SportHud& g) const
+{
+    const float w = static_cast<float>(GetScreenWidth()), h = static_cast<float>(GetScreenHeight());
+    const float sw = hud_.Measure(g.score.c_str(), 34), cw = g.clock.empty() ? 0.0f : hud_.Measure(g.clock.c_str(), 30) + 34;
+    const float bw = std::max({sw + cw + 56, hud_.Measure(g.title.c_str(), 17) + 48, hud_.Measure(g.detail.c_str(), 20) + 48});
+    const Rectangle b{w / 2 - bw / 2, 12, bw, g.detail.empty() ? 70.0f : 98.0f};
+    DrawRectangleRounded(b, 0.18f, 8, {12, 16, 24, 205});
+    DrawRectangle(static_cast<int>(b.x + 20), static_cast<int>(b.y + 25), static_cast<int>(bw - 40), 2, {120, 220, 140, 160});
+    hud_.Text(g.title.c_str(), w / 2 - hud_.Measure(g.title.c_str(), 17) / 2, b.y + 5, 17, {150, 226, 170, 255});
+    hud_.Text(g.score.c_str(), w / 2 - (sw + cw) / 2, b.y + 30, 34, WHITE);
+    if (!g.clock.empty()) hud_.Text(g.clock.c_str(), w / 2 - (sw + cw) / 2 + sw + 34, b.y + 33, 30, {255, 220, 140, 255});
+    if (!g.detail.empty()) hud_.Text(g.detail.c_str(), w / 2 - hud_.Measure(g.detail.c_str(), 20) / 2, b.y + 70, 20, {220, 222, 230, 255});
+    if (!g.message.empty()) {
+        const float mw = hud_.Measure(g.message.c_str(), 52);
+        hud_.Text(g.message.c_str(), w / 2 - mw / 2, h * 0.2f, 52, {255, 236, 170, 255});
+    }
+    if (g.meter >= 0.0f) {
+        const Rectangle m{w / 2 - 170, h - 118, 340, 20};
+        DrawRectangleRounded({m.x - 5, m.y - 5, m.width + 10, m.height + 10}, 0.5f, 6, {0, 0, 0, 170});
+        if (g.sweetTo > 0) DrawRectangleRec({m.x + m.width * g.sweetFrom, m.y, m.width * (g.sweetTo - g.sweetFrom), m.height}, {70, 150, 90, 255});
+        DrawRectangleRec({m.x, m.y + 5, m.width * g.meter, 10}, g.meter > 0.9f ? Color{240, 90, 70, 255} : Color{255, 220, 120, 255});
+    }
+    const float iw = hud_.Measure(g.hint.c_str(), 20);
+    DrawRectangleRounded({w / 2 - iw / 2 - 16, h - 82, iw + 32, 32}, 0.4f, 6, {0, 0, 0, 150});
+    hud_.Text(g.hint.c_str(), w / 2 - iw / 2, h - 77, 20, {240, 240, 244, 255});
+    hud_.Text("Q  Leave the game     Esc  Pause", 20, h - 32, 17, {220, 220, 224, 210});
+}
+
 void RoamHud::Panel(const PanelView& p) const
 {
     const float w = static_cast<float>(GetScreenWidth()), h = static_cast<float>(GetScreenHeight());
@@ -153,6 +182,7 @@ void RoamHud::Draw(const RoamHudState& s) const
         for (size_t i = 0; i < lines.size(); ++i) hud_.Plain(lines[i].c_str(), x + 12, y + 20 + i * 23.0f, 19, {34, 34, 42, 255});
     }
     if (s.drive.on) Drive(s.drive);
+    if (s.playing) Game(s.sport);
 
     if (!s.inConversation) {
         // Mini-map, bottom right: turns with the camera.
@@ -186,7 +216,7 @@ void RoamHud::Draw(const RoamHudState& s) const
             DrawRectangleRounded({b.x, b.y, b.width * s.charge, b.height}, 0.6f, 6, c);
         }
         if (s.line) hud_.DrawSubtitle(*s.line);
-        hud_.Text(s.help.c_str(), 20, h - 32, 17, {225, 225, 225, 215});
+        if (!s.playing) hud_.Text(s.help.c_str(), 20, h - 32, 17, {225, 225, 225, 215});
     }
     if (s.panel.open) Panel(s.panel);
     hud_.DrawToast();

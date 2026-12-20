@@ -57,6 +57,7 @@ struct TestOptions {
     bool hasSpot = false;     // --spot x z yaw: stand here at the start (testing)
     float hour = -1.0f;       // --hour: campus time of day
     std::string roam;         // --roam: hold, throw, aim, map, stats (testing)
+    int game = -1;            // --game: 10 * game + option (0x cricket, 1x football, 2x penalties, 3x volleyball)
     int testPart = 0;         // 0 = everything
     bool autoTest = false;    // --autotest: presses the outdoor controls and prints PASS/FAIL
     float spotX = 0, spotZ = 0, spotYaw = 0;
@@ -101,6 +102,7 @@ private:
     int TestVehicles();      // 2
     int TestPeople();        // 3
     int TestInterior();      // 4
+    int TestSports();        // 5
     void Travel(const struct ActionResult& to);   // through a door into another area
     void EnterArea(int index);   // -1 = back to the classroom
     void StartConversation(NPC& npc);

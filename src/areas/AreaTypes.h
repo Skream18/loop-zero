@@ -64,9 +64,9 @@ struct AreaAction {
 
 // What using one of them did. The Roam mode carries it out.
 struct ActionResult {
-    enum Kind { Nothing, Switch, DoorMoved, Travel, Shop, Book, Board, Water } kind = Nothing;
+    enum Kind { Nothing, Switch, DoorMoved, Travel, Shop, Book, Board, Water, Sport } kind = Nothing;
     std::string toast;
-    int arg = 0;               // area to travel to, or which book shelf
+    int arg = 0;               // area to travel to, book shelf, or game
     Vector3 at{};              // where you arrive
     float yawDeg = 0.0f;
 };

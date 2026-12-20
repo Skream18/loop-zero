@@ -34,6 +34,7 @@ void Roam::Enter(Area& area, int index)
     area_ = &area;
     cars_ = &fleet_.For(index, area.Vehicles());
     driving_ = nullptr;
+    sport_.reset();
     panel_ = {};
     travelling_ = false;
     seat_ = -1;
@@ -67,6 +68,7 @@ void Roam::Enter(Area& area, int index)
 void Roam::Leave()
 {
     area_ = nullptr;
+    sport_.reset();
     cars_ = nullptr;
     driving_ = nullptr;
     panel_ = {};
@@ -375,7 +377,7 @@ void Roam::Update(float dt, const RoamInput& raw, bool talking)
     // holding it lets time fly.
     const bool nearCar = !driving_ && target_.kind == Target::Car;
     const bool studying = avatar_.Sitting() && area_->QuietZone(avatar_.Feet());
-    const bool fly = in.context && !driving_ && !nearCar && !studying;
+    const bool fly = in.context && !sport_ && !driving_ && !nearCar && !studying;
     if (in.contextPressed && nearCar) in.interact = true;
     if (in.contextPressed && studying) Study();
     clock_.Update(fly ? dt * 40.0f : dt, c_.settings.dayMinutes);
@@ -386,9 +388,11 @@ void Roam::Update(float dt, const RoamInput& raw, bool talking)
     walls_ = solid_;
     for (const auto& v : *cars_)
         if (v.get() != driving_) v->CollectColliders(walls_);
-    camera_.Rotate(in.look, c_.settings.mouseSensitivity, c_.settings.invertY);
+    if (!sport_ || sport_->View().orbit) camera_.Rotate(in.look, c_.settings.mouseSensitivity, c_.settings.invertY);
 
-    if (driving_) UpdateDriving(dt, in);
+    if (sport_) {
+        if (!panel_.open && !bigMap_ && !talking) UpdateSport(dt, in);
+    } else if (driving_) UpdateDriving(dt, in);
     else UpdateOnFoot(dt, in, busy);
     UpdateParkedVehicles(dt);
 
@@ -401,7 +405,7 @@ void Roam::Update(float dt, const RoamInput& raw, bool talking)
         if (p->IsWalking()) area_->PersonNear(p->GetPosition());
     UpdateItems(dt);
     if (!driving_) KeepQuiet(false);
-    target_ = driving_ ? Target{} : FindTarget();
+    target_ = driving_ || sport_ ? Target{} : FindTarget();
     UpdateSound(dt);
     ApplyLight();
 }
@@ -471,7 +475,7 @@ void Roam::UpdateSound(float dt)
     a.SetListener(Vector3Add(avatar_.Feet(), {0, 1.6f, 0}), camera_.Forward());
     if (Outdoor()) a.UpdateOutdoors(dt, clock_.Night());
     else a.UpdateAmbience(0.15f, true, false, false);
-    if (!driving_ && avatar_.TookStep()) {
+    if (!driving_ && !sport_ && avatar_.TookStep()) {
         const bool run = avatar_.Speed() > 3.2f;
         a.PlayUi(Sfx::Footstep, run ? 0.55f : 0.36f, 0.9f + 0.15f * std::sin(time_ * 17.0f));
     }
@@ -530,7 +534,8 @@ void Roam::RenderShadows()
     area_->Draw(c_.kit);
     c_.crowd.Draw(c_.renderer);
     for (const auto& v : *cars_) v->Draw(c_.kit);
-    if (!driving_) avatar_.Draw(c_.renderer);
+    if (sport_) sport_->Draw(c_.renderer);
+    else if (!driving_) avatar_.Draw(c_.renderer);
     for (const Throwable& t : items_) DrawThrowable(c_.renderer, t);
     c_.renderer.EndShadowPass();
     rlEnableBackfaceCulling();
@@ -574,14 +579,16 @@ void Roam::DrawScene()
     c_.crowd.Draw(c_.renderer);
     const bool tooClose = Vector3Distance(cam.position, Vector3Add(avatar_.Feet(), {0, 1.6f, 0})) < 0.75f;
     for (const auto& v : *cars_) v->Draw(c_.kit);
-    if (driving_ ? !cockpit_ : !tooClose) avatar_.Draw(c_.renderer);
+    if (sport_) sport_->Draw(c_.renderer);
+    else if (driving_ ? !cockpit_ : !tooClose) avatar_.Draw(c_.renderer);
     for (const Throwable& t : items_) DrawThrowable(c_.renderer, t);
     DrawTrajectory();
 
     rlDisableDepthMask();
     area_->DrawTransparent(c_.kit);
     c_.crowd.DrawTransparent(c_.renderer);
-    if (avatar_.Grounded() && !driving_) avatar_.DrawShadow(c_.renderer);
+    if (sport_) sport_->DrawTransparent(c_.renderer);
+    else if (avatar_.Grounded() && !driving_) avatar_.DrawShadow(c_.renderer);
     for (const auto& v : *cars_) v->DrawTransparent(c_.kit);
     particles_.Draw(c_.renderer);
     rlEnableDepthMask();
@@ -593,6 +600,7 @@ void Roam::DrawScene()
 
 const char* Roam::Prompt() const
 {
+    if (sport_) return "";
     if (driving_) return "Get out";
     if (avatar_.Sitting()) return "Stand up";
     switch (target_.kind) {
@@ -664,7 +672,12 @@ void Roam::DrawHud(bool inConversation) const
         }
         if (!hidden) s.bubbles.push_back({GetWorldToScreen(head, cam), p->Name(), p->Bubble()});
     }
-    if (!driving_ && !avatar_.Sitting() && (target_.kind == Target::None || target_.kind == Target::Person)) {
+    if (sport_) {
+        s.playing = true;
+        s.sport = sport_->Hud();
+        for (const auto& a : sport_->Players()) s.map.people.push_back({a->pos.x, a->pos.z});
+    }
+    if (!driving_ && !sport_ && !avatar_.Sitting() && (target_.kind == Target::None || target_.kind == Target::Person)) {
         if (const NPC* person = c_.crowd.InFront(avatar_.Feet(), avatar_.Forward(), kNameReach)) {
             s.name = person->Name();
             const auto* ped = dynamic_cast<const Pedestrian*>(person);

@@ -837,6 +837,19 @@ void Crowd::SetObstacles(const std::vector<BoundingBox>& solid)
     }
 }
 
+void Crowd::ClearField(const BoundingBox& f, bool playing)
+{
+    for (Pedestrian* p : walkers_) {
+        if (!playing) {
+            if (p->Doing() != Pedestrian::Inside) p->SetHidden(false);
+            continue;
+        }
+        const Vector3 at = p->GetPosition();
+        const bool onField = at.x > f.min.x - 6 && at.x < f.max.x + 6 && at.z > f.min.z - 6 && at.z < f.max.z + 6;
+        if (p->Following() || (!p->Free() && onField)) p->SetHidden(true);
+    }
+}
+
 bool Crowd::SeatTaken(int seat) const
 {
     return std::any_of(walkers_.begin(), walkers_.end(), [seat](const Pedestrian* p) { return p->SeatTaken() == seat; });

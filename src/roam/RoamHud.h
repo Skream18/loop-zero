@@ -4,6 +4,7 @@
 #include "areas/AreaTypes.h"
 #include "loop/LectureScript.h"
 #include "raylib.h"
+#include "sports/Sport.h"
 
 #include <string>
 #include <vector>
@@ -42,6 +43,8 @@ struct PanelView {
 };
 
 struct RoamHudState {
+    bool playing = false;           // a game is on
+    SportHud sport;
     DriveView drive;
     PanelView panel;
     std::vector<SpeechBubble> bubbles;
@@ -70,6 +73,7 @@ public:
 private:
     void Drive(const DriveView& d) const;
     void Panel(const PanelView& p) const;
+    void Game(const SportHud& g) const;
     void Map(const MiniMapData& m, Rectangle view, float scale, float turn, Vector2 centre, bool labels) const;
     const Hud& hud_;
 };

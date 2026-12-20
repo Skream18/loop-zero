@@ -130,6 +130,8 @@ public:
     std::vector<MapShape> MapShapes() const override;
     std::vector<MapPoi> MapPois() const override;
     std::vector<PickupZone> PickupZones() const override;
+    std::vector<AreaAction> Actions() const override;
+    ActionResult Use(int id) override;
     Vector3 SpawnEye() const override { return {-10, 1.62f, 38}; }
     Vector3 SpawnTarget() const override { return {-5, 3.0f, -40}; }
 };
@@ -140,7 +142,7 @@ public:
     const char* Name() const override { return "Sports Complex"; }
     void Draw(AreaKit& kit) const override;
     Environment Light() const override;
-    BoundingBox Bounds() const override { return {{-58, 0, -30}, {58, 10, 48}}; }
+    BoundingBox Bounds() const override { return {{-58, 0, -30}, {58, 10, 68}}; }
     std::vector<PointLight> Lamps() const override;
     std::vector<SitSpot> SitSpots() const override;
     std::vector<MapShape> MapShapes() const override;
@@ -149,6 +151,8 @@ public:
     float GroundY(float x, float z) const override;
     std::vector<VehicleSpot> Vehicles() const override;
     std::vector<NpcSpot> NpcSpots() const override;
+    std::vector<AreaAction> Actions() const override;
+    ActionResult Use(int id) override;
     std::vector<BoundingBox> Colliders() const override;
     Vector3 SpawnEye() const override { return {-6, 1.62f, 16.6f}; }
     Vector3 SpawnTarget() const override { return {8, 3.0f, -18}; }

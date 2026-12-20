@@ -236,5 +236,6 @@ void Roam::RebuildNav()
     std::vector<BoundingBox> solid = area_->FixedColliders();
     for (const auto& v : *cars_)
         if (v.get() != driving_) v->CollectColliders(solid);
+    if (sport_) solid.push_back(sport_->Field());   // nobody strolls across a match
     c_.crowd.SetObstacles(solid);
 }

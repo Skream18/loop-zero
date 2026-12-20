@@ -6,6 +6,8 @@
 #include "areas/Area.h"
 
 #include "raymath.h"
+#include "sports/Football.h"
+#include "sports/Volleyball.h"
 
 #include <cmath>
 
@@ -39,11 +41,101 @@ void CourtLines(AreaKit& k, Vector3 c)
                   nullptr, {1, 1}, a * RAD2DEG * s);
         }
 }
+
+// A goal standing on its line. 'out' points away from the field (+1 / -1 along the axis).
+void GoalFrame(AreaKit& k, Vector3 c, float half, float high, bool alongX, float out)
+{
+    const Color post{246, 246, 244, 255}, net{214, 218, 224, 255};
+    auto at = [&](float side, float y, float back) { return alongX ? Vector3{c.x + back * out, y, c.z + side} : Vector3{c.x + side, y, c.z + back * out}; };
+    auto size = [&](float side, float y, float back) { return alongX ? Vector3{back, y, side} : Vector3{side, y, back}; };
+    for (float s : {-half, half}) {
+        k.Box(at(s, high / 2, 0), size(0.1f, high, 0.1f), post);
+        k.Box(at(s, 0.04f, 0.8f), size(0.05f, 0.05f, 1.6f), post);
+    }
+    k.Box(at(0, high, 0), size(half * 2 + 0.1f, 0.1f, 0.1f), post);
+    const int n = static_cast<int>(half * 2 / 0.4f);
+    for (int i = 0; i <= n; ++i) k.Box(at(-half + i * half * 2 / n, high / 2, 1.6f), size(0.018f, high, 0.018f), net);
+    for (int i = 1; i <= 5; ++i) {
+        k.Box(at(0, high * i / 5, 1.6f), size(half * 2, 0.018f, 0.018f), net);
+        for (float s : {-half, half}) k.Box(at(s, high * i / 5, 0.8f), size(0.018f, 0.018f, 1.6f), net);
+    }
+    for (int i = 1; i < n; i += 2) k.Box(at(-half + i * half * 2 / n, high, 0.8f), size(0.018f, 0.018f, 1.6f), net);
+}
+
+void DrawPitches(AreaKit& k)
+{
+    const AreaTextures& T = k.T();
+    const Color line{244, 246, 242, 255};
+    // ---- football: green turf, lines, a low fence with an opening, two goals
+    const Vector3 c = Football::Centre;
+    const float L = Football::HalfL, W = Football::HalfW;
+    for (int i = 0; i < 8; ++i)   // mown stripes
+        k.Ground({c.x - L + (i + 0.5f) * L / 4, 0.02f, c.z}, {L / 4, W * 2}, i % 2 ? Color{104, 158, 84, 255} : Color{122, 176, 96, 255}, &T.Grass(), {2, 8});
+    auto mark = [&](float x, float z, float sx, float sz) { k.Box({c.x + x, 0.035f, c.z + z}, {sx, 0.008f, sz}, line); };
+    for (float s : {-1.0f, 1.0f}) {
+        mark(0, s * (W - 0.1f), L * 2, 0.1f);
+        mark(s * (L - 0.05f), 0, 0.1f, W * 2);
+        mark(s * (L - 5.0f), 0, 0.1f, 10.0f);
+        for (float e : {-5.0f, 5.0f}) mark(s * (L - 2.5f), e, 5.0f, 0.1f);
+        GoalFrame(k, {c.x + s * L, 0, c.z}, Football::GoalHalf, Football::GoalHigh, true, s);
+    }
+    mark(0, 0, 0.1f, W * 2);
+    for (int i = 0; i < 24; ++i) {
+        const float a = i * 15.0f;
+        k.Box({c.x + std::cos(a * DEG2RAD) * 3, 0.035f, c.z + std::sin(a * DEG2RAD) * 3}, {0.1f, 0.008f, 0.8f}, line, nullptr, {1, 1}, -a);
+    }
+    const Color boards[3] = {{30, 90, 160, 255}, {236, 236, 232, 255}, {20, 120, 76, 255}};
+    auto board = [&](Vector3 at, Vector3 size, int n) { k.Box(at, size, boards[n % 3]); };
+    for (int i = 0; i < 11; ++i) {
+        const float x = c.x - L + 2 + i * 4.0f;
+        board({x, 0.45f, c.z + W + 0.15f}, {3.95f, 0.9f, 0.1f}, i);
+        if (i != 5) board({x, 0.45f, c.z - W - 0.15f}, {3.95f, 0.9f, 0.1f}, i + 1);   // the way in
+    }
+    for (float s : {-1.0f, 1.0f})
+        for (float e : {-1.0f, 1.0f}) board({c.x + s * (L + 0.15f), 0.45f, c.z + e * (Football::GoalHalf + (W - Football::GoalHalf) / 2)}, {0.1f, 0.9f, W - Football::GoalHalf}, e > 0 ? 0 : 2);
+
+    // ---- the penalty spot and its own goal
+    const Vector3 g = Penalties::Goal;
+    k.Ground({g.x, 0.02f, g.z - 7}, {15, 17}, {112, 168, 90, 255}, &T.Grass(), {4, 5});
+    k.Box({g.x, 0.035f, g.z}, {14, 0.008f, 0.1f}, line);
+    for (float s : {-5.5f, 5.5f}) k.Box({g.x + s, 0.035f, g.z - 6}, {0.1f, 0.008f, 12}, line);
+    k.Box({g.x, 0.035f, g.z - 12}, {11, 0.008f, 0.1f}, line);
+    k.Disc({g.x, 0.036f, g.z - Penalties::Spot}, 0.16f, 0.16f, line, nullptr, {1, 1});
+    GoalFrame(k, g, Penalties::GoalHalf, Penalties::GoalHigh, false, 1.0f);
+
+    // ---- volleyball: an orange and blue court with the net across it
+    const Vector3 v = Volleyball::Centre;
+    k.Ground({v.x, 0.02f, v.z}, {24, 13}, {60, 110, 150, 255}, &T.Concrete(), {5, 3});
+    k.Ground({v.x, 0.03f, v.z}, {Volleyball::HalfL * 2, Volleyball::HalfW * 2}, {222, 140, 80, 255}, &T.Concrete(), {4, 2});
+    for (float s : {-1.0f, 1.0f}) {
+        k.Box({v.x, 0.04f, v.z + s * Volleyball::HalfW}, {Volleyball::HalfL * 2 + 0.08f, 0.008f, 0.08f}, line);
+        k.Box({v.x + s * Volleyball::HalfL, 0.04f, v.z}, {0.08f, 0.008f, Volleyball::HalfW * 2}, line);
+        k.Box({v.x + s * 3.0f, 0.04f, v.z}, {0.08f, 0.008f, Volleyball::HalfW * 2}, line);
+        k.Pole({v.x, 0, v.z + s * (Volleyball::HalfW + 0.6f)}, 0.06f, 2.5f, {60, 70, 84, 255});
+    }
+    k.Box({v.x, 0.04f, v.z}, {0.08f, 0.008f, Volleyball::HalfW * 2}, line);
+    const float net = Volleyball::HalfW * 2 + 1.2f;
+    k.Box({v.x, Volleyball::NetHigh, v.z}, {0.04f, 0.08f, net}, {250, 250, 246, 255});
+    for (int i = 1; i <= 5; ++i) k.Box({v.x, Volleyball::NetHigh - i * 0.19f, v.z}, {0.014f, 0.014f, net}, {40, 42, 50, 255});
+    for (int i = 0; i <= 40; ++i) k.Box({v.x, Volleyball::NetHigh - 0.48f, v.z - net / 2 + i * net / 40}, {0.014f, 0.95f, 0.014f}, {40, 42, 50, 255});
+
+    // ---- the sports board by the path, and benches to watch from
+    k.Box({-1.5f, 1.55f, 12.0f}, {3.6f, 1.7f, 0.1f}, {24, 70, 60, 255});
+    for (float x : {-3.2f, 0.2f}) k.Pole({x, 0, 12.0f}, 0.05f, 2.5f, {90, 96, 104, 255});
+    k.Sign({-1.5f, 2.1f, 12.06f}, {3.2f, 0.5f}, 0, T.Sign("SPORTS BOARD", {24, 70, 60, 255}, {250, 226, 130, 255}, 512, 96));
+    k.Sign({-1.5f, 1.5f, 12.06f}, {3.3f, 0.4f}, 0, T.Sign("CRICKET   FOOTBALL", {24, 70, 60, 255}, WHITE, 768, 96));
+    k.Sign({-1.5f, 1.05f, 12.06f}, {3.3f, 0.4f}, 0, T.Sign("PENALTIES   VOLLEYBALL", {24, 70, 60, 255}, WHITE, 768, 96));
+    k.Mast({30, 0, 46}, 20.0f);
+    k.Mast({-26, 0, 60}, 20.0f);
+}
 } // namespace
 
 SportsComplex::SportsComplex(AreaTextures& t) : Area(t)
 {
     t.Sign("SPORTS COMPLEX", {232, 222, 196, 255}, {226, 140, 40, 255}, 768, 96);
+    t.Sign("SPORTS BOARD", {24, 70, 60, 255}, {250, 226, 130, 255}, 512, 96);
+    t.Sign("CRICKET   FOOTBALL", {24, 70, 60, 255}, WHITE, 768, 96);
+    t.Sign("PENALTIES   VOLLEYBALL", {24, 70, 60, 255}, WHITE, 768, 96);
     t.Sign("SPORTS OFFICE", {40, 90, 160, 255}, {240, 240, 240, 255}, 256, 64);
     t.Sign("FITNESS CENTER", {40, 90, 160, 255}, {240, 240, 240, 255}, 256, 64);
 }
@@ -54,14 +146,20 @@ std::vector<BoundingBox> SportsComplex::Colliders() const
 {
     return {{{-14, 0, -28}, {14, 9, -18}},      // sports complex building
             {{20, 0, -30}, {44, 25, -14}},      // hostel block
-            {{22, 0, 2}, {48, 4, 20}}};         // futsal cage
+            {{22, 0, 2}, {48, 4, 20}},          // futsal cage
+            // The football fence (open in the middle of the near side) and the nets.
+            {{-20, 0, 62.1f}, {24, 0.9f, 62.3f}}, {{-20, 0, 35.7f}, {0, 0.9f, 35.9f}}, {{4, 0, 35.7f}, {24, 0.9f, 35.9f}},
+            {{-20.3f, 0, 36}, {-20.1f, 0.9f, 46.4f}}, {{-20.3f, 0, 51.6f}, {-20.1f, 0.9f, 62}},
+            {{24.1f, 0, 36}, {24.3f, 0.9f, 46.4f}}, {{24.1f, 0, 51.6f}, {24.3f, 0.9f, 62}},
+            {{-42.05f, 0, 37.9f}, {-41.95f, 2.3f, 48.1f}}, {{-3.3f, 0, 11.9f}, {0.3f, 2.4f, 12.1f}}};
 }
 
 void SportsComplex::Draw(AreaKit& k) const
 {
     const AreaTextures& T = k.T();
     // Ground: winter lawns, the two courts on a raised concrete apron, paver paths.
-    k.Ground({0, 0, 8}, {140, 110}, {210, 196, 160, 255}, &T.DryGrass(), {24, 18});
+    k.Ground({0, 0, 20}, {140, 134}, {210, 196, 160, 255}, &T.DryGrass(), {24, 22});
+    DrawPitches(k);
     k.Box({-4, 0.05f, 2}, {32, 0.1f, 18}, kCourt, &T.Concrete(), {6, 4});
     CourtLines(k, {-4, 0.1f, 2});
     k.Box({-4, 0.05f, -12.5f}, {24, 0.1f, 9}, kCourt, &T.Concrete(), {5, 2});   // forecourt in front of the building
@@ -141,6 +239,8 @@ std::vector<PointLight> SportsComplex::Lamps() const
 {
     std::vector<PointLight> l{{{-24, 22.5f, -14}, {2.6f, 2.5f, 2.2f}, 60.0f}, {{52, 18.5f, 26}, {2.6f, 2.5f, 2.2f}, 55.0f},
                               {{13.2f, 5.8f, -14}, {2.4f, 1.9f, 1.2f}, 16.0f}};
+    l.push_back({{30, 20.5f, 46}, {2.8f, 2.7f, 2.4f}, 60.0f});
+    l.push_back({{-26, 20.5f, 60}, {2.8f, 2.7f, 2.4f}, 60.0f});
     for (float x : kPathLamps) l.push_back({{x + 1.2f, 5.8f, 12}, {2.4f, 1.9f, 1.2f}, 16.0f});
     return l;
 }
@@ -158,16 +258,19 @@ std::vector<MapShape> SportsComplex::MapShapes() const
             {{-6, -23}, {20, 9}, {232, 224, 200, 255}}, {{9, -23}, {10, 9}, {214, 160, 168, 255}},
             {{32, -22}, {22, 14}, {206, 190, 156, 255}}, {{50, -4}, {18, 14}, {196, 172, 140, 255}},
             {{35, 11}, {26, 18}, {70, 140, 84, 255}}, {{26, -2.8f}, {16, 7}, {80, 96, 130, 255}},
+            {{2, 49}, {44, 26}, {96, 160, 84, 255}}, {{2, 49}, {0.6f, 26}, {230, 236, 230, 255}}, {{46, 55}, {15, 17}, {96, 160, 84, 255}},
+            {{-42, 43}, {18, 9}, {224, 144, 84, 255}}, {{-42, 43}, {0.6f, 10}, {250, 250, 250, 255}},
             {{-40, -6}, {14, 7}, teal}, {{-40, 8}, {14, 7}, teal}};
 }
 std::vector<MapPoi> SportsComplex::MapPois() const
 {
     const Color c{255, 214, 90, 255};
-    return {{{-4, 2}, "Basketball", c}, {{35, 11}, "Futsal", c}, {{-40, 1}, "Badminton", c}, {{9, -20}, "Sports office", c}};
+    return {{{-4, 2}, "Basketball", c}, {{35, 11}, "Futsal", c}, {{-40, 1}, "Badminton", c}, {{9, -20}, "Sports office", c},
+            {{2, 49}, "Football", {120, 230, 140, 255}}, {{46, 58}, "Penalties", {120, 230, 140, 255}}, {{-42, 43}, "Volleyball", {120, 230, 140, 255}}, {{-1.5f, 12}, "Sports board", {120, 230, 140, 255}}};
 }
 std::vector<PickupZone> SportsComplex::PickupZones() const
 {
-    return {{{-30, 17}, {20, 21}, 10, 4}, {{-56, 18}, {-32, 40}, 8, 1}, {{-20, 24}, {50, 44}, 10, 2}};
+    return {{{-30, 17}, {20, 21}, 10, 4}, {{-56, 18}, {-32, 33}, 8, 1}, {{-20, 24}, {50, 34}, 10, 2}};
 }
 float SportsComplex::GroundY(float x, float z) const
 {
@@ -183,5 +286,13 @@ std::vector<VehicleSpot> SportsComplex::Vehicles() const
 std::vector<NpcSpot> SportsComplex::NpcSpots() const
 {
     return {{NpcSpot::Door, {9, 0.1f, -17.4f}, 0},  {NpcSpot::Door, {-8, 0.1f, -17.4f}, 0}, {NpcSpot::Stand, {-10, 0, 13}, 0},
-            {NpcSpot::Stand, {4, 0, 13}, 0},        {NpcSpot::Stand, {21, 0, 8}, -90},      {NpcSpot::Stand, {-30, 0, 1}, 90}};
+            {NpcSpot::Stand, {4, 0, 13}, 0},        {NpcSpot::Stand, {21, 0, 8}, -90},      {NpcSpot::Stand, {-30, 0, 1}, 90},    {NpcSpot::Stand, {-6, 0, 34}, 180},
+            {NpcSpot::Stand, {9, 0, 34.4f}, 180},   {NpcSpot::Stand, {-36, 0, 35}, 180}};
 }
+
+std::vector<AreaAction> SportsComplex::Actions() const
+{
+    return {{4, {-1.5f, 0, 12.4f}, 2.6f, "Read the sports board"}, {1, {2, 0, 35.8f}, 4.0f, "Play football"},
+            {2, {46, 0, 50}, 4.5f, "Take penalties"}, {3, {-42, 0, 36.6f}, 4.0f, "Play volleyball"}};
+}
+ActionResult SportsComplex::Use(int id) { return {ActionResult::Sport, "", id, {}, 0}; }
