@@ -61,8 +61,23 @@ Progress (loops survived, journal, what you have learned) is saved next to the e
 
 In conversations, press **1–5** to choose an answer.
 
+### Teleport (F1–F7)
+Jump straight to any place while you are playing:
+
+| Key | Place |
+|---|---|
+| **F1** | Main classroom (the story) |
+| **F2** | Cricket ground |
+| **F3** | Sports complex (football, penalties, volleyball) |
+| **F4** | Basement |
+| **F5** | Outside Academic Block III |
+| **F6** | Bus stand and parking |
+| **F7** | Inside Academic Block III (classrooms 101–104, canteen, library) |
+
+The keys don't work while the game is paused or during a conversation, and jumping away ends a match you are playing. On some laptops, hold **Fn** as well. You can also walk into Block III through its front door.
+
 ### Around the campus
-Press **F1** for the classroom and **F2–F7** for the cricket ground, sports complex, basement, Academic Block III, bus stand and the inside of Block III. You can also walk into Block III through its front door. The classroom's loop waits while you are out.
+The classroom's loop waits while you are out.
 
 | Key | Action |
 |---|---|
